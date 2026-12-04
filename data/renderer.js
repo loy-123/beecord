@@ -975,6 +975,10 @@
     @keyframes bc-pop{from{opacity:0;transform:scale(.4) rotate(-12deg)}to{opacity:1;transform:none}}
     @keyframes bc-shimmer{to{background-position:-300px 0}}
     @keyframes bc-up{0%{opacity:0;translate:0 0}15%{opacity:.7}100%{opacity:0;translate:0 -460px}}
+    #bc-topbar-plugins-btn{display:inline-flex;align-items:center;justify-content:center;width:30px;height:26px;border-radius:6px;border:0;padding:0;margin:0 2px;background:transparent;color:var(--interactive-normal,#b5bac1);cursor:pointer;-webkit-app-region:no-drag;flex:none;transition:color .12s,background-color .12s}
+    #bc-topbar-plugins-btn:hover{color:var(--interactive-hover,#f2f3f5);background:var(--background-modifier-hover,rgba(255,255,255,.08))}
+    #bc-topbar-plugins-btn.on{color:var(--ig-accent,#9dbfea);background:rgba(var(--ig-accent-rgb,157,191,234),.16)}
+    #bc-topbar-plugins-btn svg{width:17px;height:17px;fill:currentColor;display:block}
     @media (prefers-reduced-motion:reduce){:root:not([data-bc-motion="on"]) #blxstncord-panel *{animation:none!important;transition:none!important}}`;
 
     function ensureStyle() {
@@ -2906,10 +2910,22 @@
     let lastPosSig = "";
     function positionPanel(force) {
         if (!panel) return;
-        const winSig = window.innerWidth + "x" + window.innerHeight + ":" + (sidebarEl ? 1 : 0);
+        const winSig = window.innerWidth + "x" + window.innerHeight + ":" + (sidebarEl && sidebarEl.isConnected ? 1 : 0);
         if (!force && winSig === lastPosSig && panel.style.left) return;
         const g = settingsRegion();
-        if (!g) return;
+        if (!g) {
+            // Opened directly via the top-bar button outside Discord Settings: fill cleanly below the titlebar
+            const bar = document.querySelector('[class*="bar_"] [class*="trailing_"], [class*="titleBar_"], [class*="typeWindows_"]');
+            const barBox = bar ? bar.closest('[class*="bar_"], [class*="titleBar_"], [class*="typeWindows_"]') || bar : null;
+            const topPx = barBox ? Math.min(48, Math.max(0, Math.round(barBox.getBoundingClientRect().bottom))) : 0;
+            panelLeft = 0;
+            panel.style.left = "0px";
+            panel.style.top = topPx + "px";
+            panel.style.right = "0px";
+            panel.style.bottom = "0px";
+            lastPosSig = winSig;
+            return;
+        }
         lastPosSig = winSig;
         panelLeft = Math.round(g.left);   // viewport left, for close/resize logic
         // position:fixed is resolved against the nearest transformed ancestor (Discord's settings modal),
@@ -2929,6 +2945,10 @@
             if (!el || !el.isConnected) continue;
             el.className = (panel && view === panelView && sel) ? sel.className : tabOrigClass[view];
         }
+        try {
+            const tb = document.getElementById("bc-topbar-plugins-btn");
+            if (tb) tb.classList.toggle("on", !!(panel && panel.isConnected));
+        } catch { }
     }
 
     // Append the panel inside Discord's settings content region — it's inside the modal's focus-trap (so our
@@ -2937,7 +2957,7 @@
         try {
             const content = findContentRegion();
             if (content) return content;
-            const anchor = sidebarEl || document.querySelector('[class*="standardSidebarView"]');
+            const anchor = (sidebarEl && sidebarEl.isConnected ? sidebarEl : null) || document.querySelector('[class*="standardSidebarView"]');
             return (anchor && anchor.closest && anchor.closest('[class*="standardSidebarView"]')) || (anchor && anchor.parentElement) || document.body;
         } catch { return document.body; }
     }
@@ -3302,9 +3322,47 @@
         setTimeout(() => t.remove(), ms || (color ? 2500 : 6000));
     }
 
+    function ensureTopbarPluginsBtn() {
+        const existing = document.getElementById("bc-topbar-plugins-btn");
+        if (existing && existing.isConnected) {
+            existing.classList.toggle("on", !!(panel && panel.isConnected));
+            return;
+        }
+        if (existing) existing.remove();
+        const bar = document.querySelector('[class*="trailing_"], [class*="titleBar_"], [class*="typeWindows_"]');
+        const inbox = (bar && bar.querySelector('[aria-label="Inbox"], [aria-label="Odebrane"], [aria-label*="Inbox" i]'))
+            || document.querySelector('[aria-label="Inbox"], [aria-label="Odebrane"]');
+        if (!inbox) return;
+        let anchor = inbox;
+        while (anchor.parentElement && anchor.parentElement.children.length === 1 && anchor.parentElement !== document.body) {
+            anchor = anchor.parentElement;
+        }
+        const host = anchor.parentElement;
+        if (!host) return;
+        ensureStyle();
+        const b = document.createElement("button");
+        b.id = "bc-topbar-plugins-btn";
+        b.type = "button";
+        b.title = "beecord Plugins";
+        b.setAttribute("aria-label", "beecord Plugins");
+        b.append(svgIcon(ICON_PLUGINS));
+        b.classList.toggle("on", !!(panel && panel.isConnected));
+        b.addEventListener("click", e => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (panel && panel.isConnected && panelView === "plugins") { closePanel(); return; }
+            const sb = findSettingsSidebar();
+            const edge = sb ? (sb.container.closest('[class*="sidebar"]') || sb.container).getBoundingClientRect().right : 0;
+            animateNext = true;
+            openPanel(Math.round(edge), "plugins");
+        });
+        host.insertBefore(b, anchor);
+    }
+
     function tick() {
         if (document.hidden) return;
         try { syncGlobalXmas(); } catch { }
+        try { ensureTopbarPluginsBtn(); } catch { }
         try { ensureTab(); } catch { }
         // if Discord re-rendered the settings view and dropped our panel, put it back
         try { if (panel && !panel.isConnected) { panelHost().append(panel); markTabs(); positionPanel(true); } } catch { }
@@ -3320,8 +3378,8 @@
     document.addEventListener("click", e => {
         if (!panel) return;
         const t = e.target;
-        if (!t || !t.closest || t.closest("#blxstncord-panel") || t.closest("#beecord-panel") || t.closest("[data-blxstncord-tab]")) return;
-        if (t.closest('[role="tab"]') || (panelLeft > 0 && sidebarEl && sidebarEl.contains(t))) closePanel();
+        if (!t || !t.closest || t.closest("#blxstncord-panel") || t.closest("#beecord-panel") || t.closest("[data-blxstncord-tab]") || t.closest("#bc-topbar-plugins-btn")) return;
+        if (t.closest('[role="tab"]') || (panelLeft > 0 && sidebarEl && sidebarEl.contains(t)) || (panelLeft === 0 && t.closest('[aria-label*="Settings" i], [aria-label*="Ustawienia" i]'))) closePanel();
     }, true);
     document.addEventListener("keydown", e => {
         if (!panel) return;
