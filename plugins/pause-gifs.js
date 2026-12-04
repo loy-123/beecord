@@ -1,10 +1,10 @@
 // Pause GIFs: freezes animated GIFs and GIF avatars until you hover them (quieter chat, less CPU).
 // Discord already pauses on some, this covers message images and avatars; animated custom emoji get a hover-to-play.
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "pause-gifs",
     name: "Pause GIFs",
     description: "Freezes GIFs in chat (and animated avatars) until you hover them. Quieter, lighter on the CPU.",
-    author: "beecord",
+    author: "Skycord",
     version: "1.0.0",
     category: "Look",
     enabledByDefault: false,

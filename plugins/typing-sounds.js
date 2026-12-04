@@ -1,9 +1,9 @@
 // Typing Sounds: soft keyboard click sounds while you type a message (generated, no audio files).
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "typing-sounds",
     name: "Typing Sounds",
     description: "Plays a soft keyboard sound while you type in the message box. Pick the style and volume.",
-    author: "beecord",
+    author: "Skycord",
     version: "1.0.0",
     enabledByDefault: false,
     webpack: false,

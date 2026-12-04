@@ -1,9 +1,9 @@
 // Character Counter: live counter while you type a message.
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "char-counter",
     name: "Character Counter",
     description: "Shows a live character counter while you type a message (turns red above the limit).",
-    author: "beecord",
+    author: "Skycord",
     version: "1.0.1",
     webpack: false,
 

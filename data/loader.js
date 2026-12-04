@@ -1,4 +1,4 @@
-// beecord loader: runs in Discord's main process.
+// Skycord loader: runs in Discord's main process.
 // It reads files from its own folder (renderer.js + plugins/*.js) and runs them in Discord's window.
 // Writes log.txt next to itself so you can see what happened.
 // Runs media.ps1 for the "Spotify Controls" plugin to bridge Windows media controls.
@@ -52,8 +52,8 @@ let scanning = false;
 function wrapPluginCode(f, code) {
     const name = JSON.stringify(f);
     return `(function(){\n` +
-        `const beecord = window.beecord || window.blxstncord;\n` +
-        `const blxstncord = beecord;\n` +
+        `const Skycord = window.Skycord || window.beecord || window.blxstncord;\n` +
+        `const beecord = Skycord, blxstncord = Skycord;\n` +
         `if (!beecord) return;\n` +
         `beecord.__file = ${name};\n` +
         `try {\n${code}\n} catch(e) {\n` +
@@ -89,13 +89,13 @@ async function injectPlugins(wc) {
                         await wc.executeJavaScript(wrapPluginCode(item.f, item.code));
                     } catch (e) {
                         log("plugin " + item.f + " failed to parse/run: " + e);
-                        await wc.executeJavaScript(`(window.beecord||window.blxstncord)&&(window.beecord||window.blxstncord).__pluginError(${JSON.stringify(item.f)},${JSON.stringify(String(e && e.message || e))})`).catch(() => { });
+                        await wc.executeJavaScript(`(window.Skycord||window.beecord||window.blxstncord)&&(window.Skycord||window.beecord||window.blxstncord).__pluginError(${JSON.stringify(item.f)},${JSON.stringify(String(e && e.message || e))})`).catch(() => { });
                     }
                 }
             }
         }
         if (!wc.isDestroyed()) {
-            await wc.executeJavaScript(`(window.beecord||window.blxstncord)&&(window.beecord||window.blxstncord).__finishScan(${JSON.stringify(files)},${JSON.stringify(pluginsDir)})`);
+            await wc.executeJavaScript(`(window.Skycord||window.beecord||window.blxstncord)&&(window.Skycord||window.beecord||window.blxstncord).__finishScan(${JSON.stringify(files)},${JSON.stringify(pluginsDir)})`);
         }
     } catch (e) {
         log("plugin injection error: " + e);
@@ -486,7 +486,7 @@ async function checkHwidBan() {
 // Full-screen "access blocked" screen with a live countdown, injected into the page. After it
 // finishes the loader closes Discord (see dom-ready). secs = countdown length; reason = owner's note.
 function banScreenJs(secs, reason) {
-    const msg = reason ? reason : "Twoje urządzenie zostało zbanowane w beecord.";
+    const msg = reason ? reason : "Twoje urządzenie zostało zbanowane w Skycord.";
     return `(function(){try{
         if(document.getElementById('beecord-banned-screen'))return;
         var left=${secs|0};
@@ -906,22 +906,22 @@ async function exportSettings(wc) {
     const win = electron.BrowserWindow.fromWebContents(wc);
     const stamp = new Date().toISOString().slice(0, 10);
     const res = await electron.dialog.showSaveDialog(win, { title: "Export beecord settings", defaultPath: "beecord-settings-" + stamp + ".json",
-        filters: [{ name: "beecord settings", extensions: ["json"] }] });
+        filters: [{ name: "Skycord settings", extensions: ["json"] }] });
     if (res.canceled || !res.filePath) return { ok: false, msg: "Cancelled." };
-    const data = { beecord: 1, exported: new Date().toISOString(), config: loadDiskConfig(), folders: loadDiskFolders(), urlThemes: readUrlThemes() };
+    const data = { skycord: 1, beecord: 1, exported: new Date().toISOString(), config: loadDiskConfig(), folders: loadDiskFolders(), urlThemes: readUrlThemes() };
     fs.writeFileSync(res.filePath, JSON.stringify(data, null, 2), "utf8");
     return { ok: true, msg: "Exported to " + res.filePath };
 }
 async function importSettings(wc) {
     const win = electron.BrowserWindow.fromWebContents(wc);
     const res = await electron.dialog.showOpenDialog(win, { title: "Import beecord settings", properties: ["openFile"],
-        filters: [{ name: "beecord settings", extensions: ["json"] }] });
+        filters: [{ name: "Skycord settings", extensions: ["json"] }] });
     if (res.canceled || !res.filePaths.length) return { ok: false, msg: "Cancelled." };
     let data;
     try { data = JSON.parse(fs.readFileSync(res.filePaths[0], "utf8")); } catch (e) { return { ok: false, msg: "Not a valid JSON file: " + e.message }; }
     const c = data && data.config;
-    if (!data || data.beecord !== 1 || !c || typeof c !== "object" || typeof (c.enabled || {}) !== "object" || typeof (c.settings || {}) !== "object") {
-        return { ok: false, msg: "This is not a beecord settings export." };
+    if (!data || (data.skycord !== 1 && data.beecord !== 1) || !c || typeof c !== "object" || typeof (c.enabled || {}) !== "object" || typeof (c.settings || {}) !== "object") {
+        return { ok: false, msg: "This is not a Skycord settings export." };
     }
     // keep a backup of the current settings next to config.json
     try { if (fs.existsSync(configFile)) fs.copyFileSync(configFile, path.join(beecordDir, "config.backup-" + Date.now() + ".json")); } catch { }
@@ -1100,7 +1100,7 @@ app.on("browser-window-created", (_event, win) => {
             await win.webContents.executeJavaScript(code);
             if (safe) {
                 log("SAFE MODE (" + safe + "): plugins and themes are not loaded");
-                await win.webContents.executeJavaScript(`(window.beecord||window.blxstncord)&&(window.beecord||window.blxstncord).__finishScan([],${JSON.stringify(pluginsDir)})`).catch(() => { });
+                await win.webContents.executeJavaScript(`(window.Skycord||window.beecord||window.blxstncord)&&(window.Skycord||window.beecord||window.blxstncord).__finishScan([],${JSON.stringify(pluginsDir)})`).catch(() => { });
             } else {
                 // counted as a failed start until the page reports "boot-ok" (after the plugins ran for 20 s)
                 writeBoot({ pending: (readBoot().pending || 0) + 1, at: Date.now() });

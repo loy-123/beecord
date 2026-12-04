@@ -5,11 +5,11 @@
 //  - WebP: drops EXIF and XMP chunks. Lossless.
 //  - Every file: the name can be replaced (names like "IMG_20240101_Jan_Kowalski.jpg" leak info).
 // Works on paste, drag & drop and the upload button, before Discord sees the file.
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "metadata-stripper",
     name: "Metadata Stripper",
     description: "Removes EXIF/GPS and other hidden metadata from images you upload (JPEG, PNG, WebP) and can rename files to random names.",
-    author: "beecord",
+    author: "Skycord",
     version: "1.0.0",
     enabledByDefault: true,
     webpack: false,
@@ -167,7 +167,7 @@
             return dt;
         }
         const wanted = files => files && files.length > 0;
-        // never touch beecord's own panel (its theme-link field etc.)
+        // never touch Skycord's own panel (its theme-link field etc.)
         const inPanel = e => { const t = e.target; return t && t.closest && (t.closest("#blxstncord-panel") || t.closest("#beecord-panel")); };
 
         // paste into the message box

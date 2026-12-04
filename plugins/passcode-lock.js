@@ -1,15 +1,15 @@
-// Passcode Lock: protect Discord behind a passcode. Lock from the beecord panel button,
+// Passcode Lock: protect Discord behind a passcode. Lock from the Skycord panel button,
 // a keybind (default Ctrl+L), or automatically after you've been away. The lock screen
 // covers Discord and blocks input until the right code is entered.
-// Ported to beecord from PasscodeLock by arg0NNY (GPL-3.0) via the Nightcord port.
+// Ported to Skycord from PasscodeLock by arg0NNY (GPL-3.0) via the Nightcord port.
 // Self-only and local: the passcode hash never leaves this machine (PBKDF2, stored in
-// beecord's config). If anything ever gets stuck, run  window.__beecordPCLReset()  in the
+// Skycord's config). If anything ever gets stuck, run  window.__skycordPCLReset()  in the
 // devtools console, or just toggle the plugin off.
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "passcode-lock",
     name: "Passcode Lock",
     description: "Protect Discord with a passcode. Lock with Ctrl+L, from the panel, or automatically after being away.",
-    author: "arg0NNY (ported by beecord)",
+    author: "arg0NNY (ported by Skycord)",
     version: "1.0.0",
     category: "Privacy & Safety",
     enabledByDefault: false,
@@ -19,7 +19,7 @@
         const subtle = window.crypto && window.crypto.subtle;
         if (!subtle) { api.log("Web Crypto not available — passcode lock disabled"); return; }
 
-        // ---------- persisted state (beecord config, per plugin) ----------
+        // ---------- persisted state (Skycord config, per plugin) ----------
         const S = api.settings;
         const getData = () => {
             const d = S.get("data", {});
@@ -134,8 +134,8 @@
             isLocked = false;
             setData({ locked: false });
         }
-        window.__beecordPCLReset = () => forceReset("manual window.__beecordPCLReset()");
-        api.cleanup(() => { try { delete window.__beecordPCLReset; } catch { } });
+        window.__skycordPCLReset = window.__beecordPCLReset = () => forceReset("manual window.__skycordPCLReset()");
+        api.cleanup(() => { try { delete window.__beecordPCLReset; delete window.__skycordPCLReset; delete window.__skycordPCLReset; } catch { } });
 
         // Build + show an overlay. type: "default" (unlock) | "editor" (set/confirm new code)
         function openLocker(type, button, onDone) {
@@ -369,7 +369,7 @@
             if (combo.slice().sort().join("|") === pressed.slice().sort().join("|")) {
                 e.preventDefault(); e.stopPropagation();
                 if (this.__hasCode()) lock(document.body);
-                else api.toast("Set a passcode first (beecord → Passcode Lock)", "#e8c478", 2600);
+                else api.toast("Set a passcode first (Skycord → Passcode Lock)", "#e8c478", 2600);
             }
         }, true);
 
@@ -432,7 +432,7 @@
 
         return [
             row,
-            api.ui.note("Choose a passcode, then lock Discord with Ctrl+L (configurable), the ‘Lock now’ button, or automatically after being away. It won't lock on its own unless you turn on ‘Lock on startup’ or set an auto-lock timer. The passcode is hashed (PBKDF2) and never leaves this computer. If a lock screen ever gets stuck, run window.__beecordPCLReset() in DevTools."),
+            api.ui.note("Choose a passcode, then lock Discord with Ctrl+L (configurable), the ‘Lock now’ button, or automatically after being away. It won't lock on its own unless you turn on ‘Lock on startup’ or set an auto-lock timer. The passcode is hashed (PBKDF2) and never leaves this computer. If a lock screen ever gets stuck, run window.__skycordPCLReset() in DevTools."),
             api.ui.row("Code type", api.ui.select([["4-digit", "4-digit numeric"], ["6-digit", "6-digit numeric"], ["custom-numeric", "Custom length (press Enter)"]],
                 api.settings.get("codeType", "4-digit"), v => api.settings.set("codeType", v))),
             api.ui.row("Lock keybind", api.ui.input(api.settings.get("keybind", "control+l"), v => api.settings.set("keybind", String(v).trim() || "control+l"), "control+l")),

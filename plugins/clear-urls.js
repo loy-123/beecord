@@ -1,10 +1,10 @@
 // Clear URLs: removes tracking parameters (utm_*, fbclid, si=, igsh=, …) from links in messages you send or edit.
 // Works on the outgoing HTTP request (POST/PATCH /channels/<id>/messages), so it does not depend on Discord's modules.
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "clear-urls",
     name: "Clear URLs",
     description: "Strips tracking junk (utm_*, fbclid, YouTube/Spotify si=, Instagram igsh=, …) from links before your message is sent.",
-    author: "beecord",
+    author: "Skycord",
     version: "1.0.0",
     enabledByDefault: true,
     webpack: false,
@@ -89,12 +89,12 @@
         });
 
         this.__count = () => cleaned;
-        (window.beecord || window.blxstncord).clearUrl = cleanText;
-        api.cleanup(() => { delete (window.beecord || window.blxstncord).clearUrl; });
+        (window.Skycord || window.Skycord || window.Skycord || window.blxstncord).clearUrl = cleanText;
+        api.cleanup(() => { delete (window.Skycord || window.Skycord || window.Skycord || window.blxstncord).clearUrl; });
     },
 
     options(api) {
         const n = typeof this.__count === "function" ? this.__count() : 0;
-        return [api.ui.note("Cleaned " + n + " link(s) this session. Test in the console (Ctrl+Shift+I): beecord.clearUrl(\"https://youtu.be/abc?si=xyz\")")];
+        return [api.ui.note("Cleaned " + n + " link(s) this session. Test in the console (Ctrl+Shift+I): Skycord.clearUrl(\"https://youtu.be/abc?si=xyz\")")];
     }
 });

@@ -5,11 +5,11 @@
 //  - link shorteners (bit.ly, tinyurl...) hide where they go -> orange
 //  - masked links whose text shows a different site than the real target -> orange
 // Nothing is fetched: opening a link to "check" it would already give your IP to the logger.
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "link-safety",
     name: "Link Safety",
     description: "Marks IP-grabber, phishing, look-alike, shortened and masked links in chat and asks before you open them.",
-    author: "beecord",
+    author: "Skycord",
     version: "1.0.0",
     enabledByDefault: true,
     webpack: false,

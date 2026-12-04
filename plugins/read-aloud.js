@@ -1,9 +1,9 @@
 // Read Aloud: Alt+click a message to have your computer read it out loud (local text-to-speech, nothing leaves your PC).
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "read-aloud",
     name: "Read Aloud",
     description: "Alt+click any message to hear it read with your system voice (offline text-to-speech).",
-    author: "beecord",
+    author: "Skycord",
     version: "1.0.0",
     category: "Tools",
     enabledByDefault: false,

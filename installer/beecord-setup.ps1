@@ -1,4 +1,4 @@
-# beecord themed installer (WPF GUI, celestial/imgui look).
+# Skycord themed installer (WPF GUI, celestial/imgui look).
 # Runs the existing data\install.js under the hood. Launch via beecord-installer.bat.
 [CmdletBinding()] param()
 $ErrorActionPreference = "Stop"
@@ -48,7 +48,7 @@ try {
     $xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="beecord installer" Width="780" Height="546" WindowStartupLocation="CenterScreen"
+        Title="Skycord installer" Width="780" Height="546" WindowStartupLocation="CenterScreen"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize"
         FontFamily="__FONT__" SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Display">
   <Window.Resources>
@@ -162,7 +162,7 @@ try {
           </Grid.RowDefinitions>
 
           <StackPanel Grid.Row="0" Margin="0,0,0,12">
-            <TextBlock Text="Install beecord" FontSize="18" FontWeight="Bold" Foreground="#E8ECF2"/>
+            <TextBlock Text="Install Skycord" FontSize="18" FontWeight="Bold" Foreground="#E8ECF2"/>
             <TextBlock x:Name="Subtitle" Text="Plugins and themes for the Discord desktop app." FontSize="11.5" Foreground="#646B78" Margin="0,3,0,0"/>
           </StackPanel>
 
@@ -187,7 +187,7 @@ try {
           <Border Grid.Row="2" CornerRadius="6" Background="#0B0B0B" BorderBrush="#161616" BorderThickness="1">
             <TextBox x:Name="Log" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
                      Background="Transparent" Foreground="#AAB1BD" BorderThickness="0" FontSize="11.5" Padding="10"
-                     IsTabStop="False" Text="Ready. Click Install to patch Discord with beecord."/>
+                     IsTabStop="False" Text="Ready. Click Install to patch Discord with Skycord."/>
           </Border>
 
           <Grid Grid.Row="3" Margin="0,12,0,0">
@@ -250,7 +250,7 @@ try {
     }
 
     if (-not (Test-Path $installJs)) {
-        $C.Subtitle.Text = "Couldn't find beecord's files. Keep this installer inside the beecord folder (next to the 'data' folder)."
+        $C.Subtitle.Text = "Couldn't find Skycord's files. Keep this installer inside the beecord folder (next to the 'data' folder)."
         $C.Subtitle.Foreground = (& $brush "#E88080")
         Add-Log ("Looked for data\install.js near: " + $scriptDir)
         Add-Log "Move beecord-installer.exe into the extracted beecord folder (the one containing 'data', 'plugins', 'assets') and reopen it."
@@ -309,7 +309,7 @@ try {
 
     # ---- buttons ----
     $C.InstallBtn.Add_Click({
-        $C.Log.Text = "Installing beecord..."
+        $C.Log.Text = "Installing Skycord..."
         Set-Step 1 "done"; Set-Step 2 "active"; Set-Step 3 "idle"
         $C.Subtitle.Text = "Patching Discord. It will restart automatically."
         $C.Subtitle.Foreground = (& $brush "#646B78")
@@ -317,9 +317,9 @@ try {
             param($code)
             if ($code -eq 0) {
                 Set-Step 2 "done"; Set-Step 3 "done"
-                $C.Subtitle.Text = "Installed. Open Discord > Settings > beecord."
+                $C.Subtitle.Text = "Installed. Open Discord and click the plug-in icon next to Inbox."
                 $C.Subtitle.Foreground = (& $brush "#80D09C")
-                Add-Log "`r`nDone. beecord is installed."
+                Add-Log "`r`nDone. Skycord is installed."
             } else {
                 Set-Step 2 "idle"
                 $C.Subtitle.Text = "Install failed (exit $code). See the log above."
@@ -328,7 +328,7 @@ try {
         }
     })
     $C.UninstallBtn.Add_Click({
-        $C.Log.Text = "Uninstalling beecord..."
+        $C.Log.Text = "Uninstalling Skycord..."
         Set-Step 1 "active"; Set-Step 2 "idle"; Set-Step 3 "idle"
         Start-Node @($installJs, "uninstall") {
             param($code)
@@ -337,7 +337,7 @@ try {
         }
     })
     $C.LogBtn.Add_Click({
-        $C.Log.Text = "Reading beecord log..."
+        $C.Log.Text = "Reading Skycord log..."
         Start-Node @($installJs, "log") { param($code) }
     })
     $C.FolderBtn.Add_Click({
@@ -379,5 +379,5 @@ try {
     $window.Add_Closing({ try { if ($script:psRun) { $script:psRun.Stop() } } catch {} })
     [void]$window.ShowDialog()
 } catch {
-    [System.Windows.MessageBox]::Show("beecord installer could not start:`n`n" + $_.Exception.Message, "beecord", "OK", "Error") | Out-Null
+    [System.Windows.MessageBox]::Show("Skycord installer could not start:`n`n" + $_.Exception.Message, "Skycord", "OK", "Error") | Out-Null
 }

@@ -1,10 +1,10 @@
 // Copy Code: a "Copy" button on code blocks in messages.
 // The button floats above the page (it is not inserted into Discord's React tree), so it can't break rendering.
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "copy-code",
     name: "Copy Code",
     description: "Hover a code block in chat to get a Copy button that copies the whole block.",
-    author: "beecord",
+    author: "Skycord",
     version: "1.0.0",
     enabledByDefault: true,
     webpack: false,

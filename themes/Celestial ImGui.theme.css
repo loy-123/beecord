@@ -1,13 +1,13 @@
 /**
  * @name Celestial ImGui
- * @author beecord
+ * @author Skycord
  * @version 1.0.0
- * @description Default beecord theme: the dark imgui look (near-black surfaces, hairline borders, pastel blue accent, JetBrains Mono).
+ * @description Default Skycord theme: the dark imgui look (near-black surfaces, hairline borders, pastel blue accent, JetBrains Mono).
  */
 
 /* Palette (celestial): bg #0c0c0c, child #0f0f0f, panel #111, popup #141414, input #181818, borders #161616-#262626,
    text #e8ecf2 / #aab1bd / #7c8390 / #646b78, accent rgb(157,191,234), pink rgb(242,169,188).
-   The font "BC Mono" is JetBrains Mono, loaded by beecord itself (no download). */
+   The font "BC Mono" is JetBrains Mono, loaded by Skycord itself (no download). */
 
 :root, .theme-dark, .theme-darker, .theme-midnight, .visual-refresh, .visual-refresh.theme-dark, .visual-refresh .theme-dark {
   /* classic variable names */

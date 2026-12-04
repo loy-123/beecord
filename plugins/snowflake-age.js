@@ -2,11 +2,11 @@
 // itself — this plugin finds raw IDs in messages and shows that creation date on hover (and, optionally,
 // a small age tag inline). It's pure local math on the ID (id >> 22 + Discord epoch); it reads nothing
 // hidden, contacts nothing, and reveals only what Discord already derives from the same number.
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "snowflake-age",
     name: "Snowflake Age",
     description: "Show the creation date of Discord IDs (snowflakes) found in messages, on hover. Pure local math — no network, nothing hidden.",
-    author: "beecord",
+    author: "Skycord",
     version: "1.0.0",
     category: "Tools",
     enabledByDefault: false,

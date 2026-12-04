@@ -1,11 +1,11 @@
 // Privacy Blur: blurs private things on screen (for screen sharing, streaming or people behind you).
 // Hover something to see it. Ctrl+Shift+B toggles the blur.
 // Panic key Ctrl+Shift+X: blurs everything (no hover reveal), pauses media and, if chosen, minimizes Discord.
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "privacy-blur",
     name: "Privacy Blur",
     description: "Blurs messages, names, avatars, DMs and servers for screen sharing (hover to reveal). Ctrl+Shift+B toggles, Ctrl+Shift+X is a panic key.",
-    author: "beecord",
+    author: "Skycord",
     version: "1.0.0",
     enabledByDefault: true,
     webpack: false,

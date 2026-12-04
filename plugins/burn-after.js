@@ -4,11 +4,11 @@
 // The timer list is saved, so deletes still happen after a Discord restart (when Discord is open again).
 // Deleting uses Discord's normal API with your session; the login token is read from Discord's own requests,
 // kept in memory only and never stored or sent anywhere else.
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "burn-after",
     name: "Burn After",
     description: "Self-destructing messages: \"!burn 5m text\" deletes that message after 5 minutes, or set a timer for all your messages.",
-    author: "beecord",
+    author: "Skycord",
     version: "1.0.0",
     enabledByDefault: true,
     webpack: false,

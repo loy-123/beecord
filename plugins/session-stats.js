@@ -1,10 +1,10 @@
 // Session Stats: tracks what you do this session (messages sent, time on Discord, channels opened) and
 // shows it in a small toggleable HUD. Everything stays on your PC.
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "session-stats",
     name: "Session Stats",
     description: "A small HUD with your session stats: time on Discord, messages sent, and channels opened. Click it to hide.",
-    author: "beecord",
+    author: "Skycord",
     version: "1.0.0",
     category: "Fun",
     enabledByDefault: false,
@@ -43,7 +43,7 @@
         const resetBtn = api.ui.h("button", { type: "button", class: "fc-btn sec", style: "height:28px" }, "Reset all-time count");
         resetBtn.addEventListener("click", () => { api.settings.set("totalSent", 0); resetBtn.textContent = "Done"; });
         return [
-            api.ui.note("All-time messages sent (with beecord on): " + total + "."),
+            api.ui.note("All-time messages sent (with Skycord on): " + total + "."),
             api.ui.row("All-time counter", resetBtn),
             api.ui.note("The HUD sits bottom-left above the user area. Click it to hide it until the next launch.")
         ];

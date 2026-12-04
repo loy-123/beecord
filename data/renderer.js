@@ -1,11 +1,11 @@
-// beecord renderer (core): runs inside Discord's web page.
-// It provides the plugin system and the "beecord" tab in Discord Settings.
+// Skycord renderer (core): runs inside Discord's web page.
+// It provides the plugin system and the Skycord window.
 // Plugins are separate files in %APPDATA%\beecord\plugins\*.js (detected by loader.js).
-// Console helpers (Ctrl+Shift+I): beecord.plugins(), beecord.status(), beecord.open(), beecord.rescan()
+// Console helpers (Ctrl+Shift+I): Skycord.plugins(), Skycord.status(), Skycord.open(), Skycord.rescan()
 
 (() => {
-    if (window.beecord || window.blxstncord) return;
-    // never run in Discord's in-game overlay (beecord HUDs would cover the game you're playing)
+    if (window.Skycord || window.beecord || window.blxstncord) return;
+    // never run in Discord's in-game overlay (Skycord HUDs would cover the game you're playing)
     try { if (window.__OVERLAY__ === true || /(^|\/)overlay(\/|$)/i.test(location.pathname)) return; } catch { }
 
     // ---------- config ----------
@@ -83,9 +83,9 @@
     log("renderer injected" + (SAFE_MODE ? " in SAFE MODE (" + SAFE_MODE + ")" : "") + ", waiting for Discord to finish loading");
 
     // ---------- motion preference ----------
-    // beecord's own UI animations are short and purposeful. By default we keep them smooth even when the
+    // Skycord's own UI animations are short and purposeful. By default we keep them smooth even when the
     // OS "reduce motion" setting is on (that setting otherwise flattens every transition to an instant snap).
-    // "on" = always animate beecord's UI; "system" = obey the OS reduce-motion setting. Stored per device.
+    // "on" = always animate Skycord's UI; "system" = obey the OS reduce-motion setting. Stored per device.
     const MOTION_KEY = "beecord_motion";
     const getMotionPref = () => { try { return localStorage.getItem(MOTION_KEY) === "system" ? "system" : "on"; } catch { return "on"; } };
     function applyMotion(pref) {
@@ -94,7 +94,7 @@
         try { document.documentElement.setAttribute("data-bc-motion", p === "system" ? "system" : "on"); } catch { }
         try { if (typeof syncGlobalXmas === "function") syncGlobalXmas(); } catch { }
     }
-    // true when beecord should animate right now (forced on, or the OS isn't asking to reduce motion)
+    // true when Skycord should animate right now (forced on, or the OS isn't asking to reduce motion)
     const motionOK = () => getMotionPref() === "on" || !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     applyMotion();
 
@@ -318,7 +318,7 @@
     }
 
     // ---------- plugin registry ----------
-    // Plugin files call beecord.definePlugin({ id, name, description, author, version, enabledByDefault,
+    // Plugin files call Skycord.definePlugin({ id, name, description, author, version, enabledByDefault,
     //   webpack (default true), start(api), stop(api), options(api) }).
     // start() returns false when the Discord module it needs was not found yet (it is retried automatically).
     // Everything registered through api.patch / api.addStyle / api.on / api.cleanup is undone on stop.
@@ -657,7 +657,7 @@
     //  2. remember the message nonce, so any retry of the same message is dropped at once.
     // Then the local "failed" copy is removed from the chat (best effort, through Discord's dispatcher).
     const cancelledNonces = new Map(); // nonce -> time
-    const CANCEL_BODY = JSON.stringify({ message: "Cancelled by beecord", code: 0 });
+    const CANCEL_BODY = JSON.stringify({ message: "Cancelled by Skycord", code: 0 });
     const getFlux = () => getFluxMain();
 
     // ---------- one shared DOM watcher for all plugins (api.dom.observe) ----------
@@ -1401,12 +1401,12 @@
         const when = INFO.versionAt ? new Date(INFO.versionAt) : null;
         const updating = !sha && !!INFO.repo;   // configured for updates but not synced yet (fresh install)
         const title = sha
-            ? "beecord @ " + short
+            ? "Skycord @ " + short
                 + (INFO.repo ? "\nrepo: " + INFO.repo + (INFO.branch ? " (" + INFO.branch + ")" : "") : "")
                 + (when ? "\nupdated: " + when.toLocaleString() : "")
                 + "\n\nclick to copy the full commit"
             : updating
-                ? "beecord is doing its first update from " + INFO.repo + "…\nthe version shows once the updater runs (it may restart Discord once). If this stays, the updater isn't running — reinstall from a current build."
+                ? "Skycord is doing its first update from " + INFO.repo + "…\nthe version shows once the updater runs (it may restart Discord once). If this stays, the updater isn't running — reinstall from a current build."
                 : "Running from a local/dev copy (no tracked commit yet)";
         const label = h("span", null, sha ? "v·" + short : updating ? "updating…" : "dev build");
         const badge = h("div", { class: "ig-ver" + (sha ? "" : " dev"), role: "button", tabindex: "0", title }, h("i"), label);
@@ -1586,8 +1586,8 @@
     function igWindow(content) {
         const xmas = isXmasOn();
         const brand = xmas
-            ? h("div", { class: "ig-brand" }, buildSantaHat(), h("i"), "bee", h("b", null, "cord"))
-            : h("div", { class: "ig-brand" }, h("i"), "bee", h("b", null, "cord"));
+            ? h("div", { class: "ig-brand" }, buildSantaHat(), h("i"), "Sky", h("b", null, "cord"))
+            : h("div", { class: "ig-brand" }, h("i"), "Sky", h("b", null, "cord"));
         const side = h("div", { class: "ig-side" }, brand);
         sidebarTabEls = new Map();
         let sec = null;
@@ -1605,7 +1605,7 @@
         const ava = h("div", { class: "ig-ava" });
         try { const img = document.querySelector('[class*="panels"] [class*="avatar"] img, section[aria-label] [class*="avatar"] img'); if (img && img.src) ava.append(h("img", { src: img.src, alt: "" })); } catch { }
         if (!ava.firstChild) ava.textContent = "B";
-        let uname = "beecord";
+        let uname = "Skycord";
         try { const n = document.querySelector('[class*="panels"] [class*="nameTag"] [class*="title"], [class*="panelTitleContainer"]'); if (n && n.textContent.trim()) uname = n.textContent.trim(); } catch { }
         if (xmas) side.append(buildReindeer());
         sidebarUserCountEl = h("small", null, h("em", null, "user"), " · " + running + "/" + plugins.size + " on");
@@ -2518,7 +2518,7 @@
             h("div", { class: "fc-avatar", style: "--s:128px" }, h("img", { src: PROFILE.avatar, alt: PROFILE.name, draggable: "false" })),
             h("div", { class: "fc-eyebrow" }, "Made by"),
             h("h1", { class: "fc-pname" }, PROFILE.name),
-            h("p", { class: "fc-role" }, "Creator of beecord"),
+            h("p", { class: "fc-role" }, "Creator of Skycord"),
             h("div", { class: "fc-socials" }, discord, instagram));
 
         const hero = h("section", { class: "fc-hero" }, particles, inner);
@@ -2541,12 +2541,12 @@
                 hero,
                 h("section", { class: "fc-project" },
                     h("div", { class: "fc-logo" }, svgIcon(ICON_PLUGINS)),
-                    h("div", null, h("b", null, "beecord"), h("span", null, "Plugins for the Discord desktop app."))),
+                    h("div", null, h("b", null, "Skycord"), h("span", null, "Plugins for the Discord desktop app."))),
                 h("dl", { class: "fc-facts" },
                     fact("Plugins installed", String(list.length)),
                     fact("Plugins running", String(running)),
                     fact("Plugins folder", pluginsDir ? h("span", null, pluginsDir) : null, btn("Open", ICO.folder, () => log("cmd:open-folder"), true))),
-                h("p", { class: "fc-fine" }, "beecord is an independent project. It isn't affiliated with or endorsed by Discord.")));
+                h("p", { class: "fc-fine" }, "Skycord is an independent project. It isn't affiliated with or endorsed by Discord.")));
     }
 
     // ---------- themes (core feature, separate from plugins) ----------
@@ -2808,7 +2808,7 @@
 
         const probs = problems.slice(-15).reverse();
         const copyBtn = btn("Copy report", ICO.copy, async lbl => {
-            const rep = ["beecord status report " + new Date().toISOString(),
+            const rep = ["Skycord status report " + new Date().toISOString(),
                 "Discord " + (INFO.discord || "?") + ", Electron " + (INFO.electron || "?") + ", safe mode: " + (SAFE_MODE || "off"),
                 "webpack: " + JSON.stringify(st) + ", stores " + storeIndex.size + ", dispatcher " + (disp ? "found" : "not found"),
                 "plugins: " + running.length + "/" + enabled.length + " running; not working: " + (bad.map(p => p.name + " (" + p.status + ")").join(", ") || "none"),
@@ -2825,16 +2825,16 @@
         const tool = (label, icon, fn, sec) => { const b = btn(label, icon, fn, sec); b.classList.add("st-sm"); return b; };
         const tools = card("Tools",
             kv("Discord", (INFO.discord || "?") + " · Electron " + (INFO.electron || "?")),
-            kv("beecord folder", INFO.dir || "-"),
+            kv("Skycord folder", INFO.dir || "-"),
             h("div", { class: "st-actions" },
                 tool("Export settings", ICO.copy, () => log("cmd:settings:export"), true),
                 tool("Import settings", ICO.folder, () => log("cmd:settings:import"), true),
-                tool("Open beecord folder", ICO.folder, () => log("cmd:open-root-folder"), true),
+                tool("Open Skycord folder", ICO.folder, () => log("cmd:open-root-folder"), true),
                 tool("Reload Discord", ICO.refresh, () => location.reload(), true),
                 SAFE_MODE ? tool("Leave safe mode", ICO.refresh, () => log("cmd:safe-mode:off"))
                     : tool("Restart in safe mode", ICO.close, () => log("cmd:safe-mode:on"), true)),
             lastCoreMsg ? h("div", { class: "st-none " + (lastCoreMsg.ok ? "ok" : "bad") }, lastCoreMsg.msg) : null,
-            h("div", { class: "st-none" }, "Safe mode starts Discord with beecord's panel only (no plugins, no themes). If Discord won't open at all, run data\\safe-mode.bat in the beecord folder."));
+            h("div", { class: "st-none" }, "Safe mode starts Discord with Skycord's panel only (no plugins, no themes). If Discord won't open at all, run data\\safe-mode.bat in the Skycord folder."));
 
         const motionOn = getMotionPref() === "on";
         const xmasOn = isXmasOn();
@@ -2848,7 +2848,7 @@
                 tool(motionOn ? "Follow system reduce-motion" : "Always keep animations smooth", ICO.sparkles, () => {
                     applyMotion(motionOn ? "system" : "on"); refreshPanel();
                 }, true)),
-            h("div", { class: "st-none" }, "beecord's menus, Christmas snow/lights, the Spotify card and the starfield animate at your monitor's refresh rate. “Follow system” obeys your OS “reduce motion” setting instead (which turns these off)."));
+            h("div", { class: "st-none" }, "Skycord's menus, Christmas snow/lights, the Spotify card and the starfield animate at your monitor's refresh rate. “Follow system” obeys your OS “reduce motion” setting instead (which turns these off)."));
 
         return h("div", panelAttrs(), closeBtn(),
             h("div", { class: "fc-wrap" },
@@ -3177,7 +3177,7 @@
         const sec = secTpl.cloneNode(true);
         sec.removeAttribute("id");
         sec.setAttribute("data-blxstncord-sec", "section");
-        setLabel(headerOf(sec), "beecord");
+        setLabel(headerOf(sec), "Skycord");
         const ul = listOf(sec);
         ul.replaceChildren();
 
@@ -3275,7 +3275,7 @@
     let sidebarEl = null;
     let sidebarDiag = false;
     function ensureTab() {
-        // beecord now opens from the plug-in icon next to Inbox instead of Discord Settings
+        // Skycord now opens from the plug-in icon next to Inbox instead of Discord Settings
         if (sidebarEl) sidebarEl = null;
         if (document.querySelector("[data-blxstncord-sec], [data-blxstncord-tab]")) {
             document.querySelectorAll("[data-blxstncord-sec], [data-blxstncord-tab]").forEach(e => e.remove());
@@ -3318,8 +3318,8 @@
         const b = document.createElement("button");
         b.id = "bc-topbar-plugins-btn";
         b.type = "button";
-        b.title = "beecord Plugins";
-        b.setAttribute("aria-label", "beecord Plugins");
+        b.title = "Skycord Plugins";
+        b.setAttribute("aria-label", "Skycord Plugins");
         b.append(svgIcon(ICON_PLUGINS));
         b.classList.toggle("on", !!(panel && panel.isConnected));
         b.addEventListener("click", e => {
@@ -3365,7 +3365,7 @@
     window.addEventListener("resize", () => { if (panel) positionPanel(true); });
 
     // ---------- public API ----------
-    window.beecord = {
+    window.Skycord = {
         definePlugin,
         config: () => config,
         plugins: () => [...plugins.values()].map(p => ({ id: p.id, name: p.name, file: p.file, enabled: isEnabled(p), status: p.status })),
@@ -3397,10 +3397,10 @@
             for (const f of Object.keys(loadErrors)) if (!files.includes(f)) delete loadErrors[f];
             if (!toasted) {
                 toasted = true;
-                if (SAFE_MODE) toast(SAFE_MODE === "crash" ? "beecord safe mode: Discord didn't start properly 3 times, so plugins and themes are off. Settings > beecord > Status"
-                    : "beecord safe mode: plugins and themes are off. Settings > beecord > Status", "#e8c478", 9000);
+                if (SAFE_MODE) toast(SAFE_MODE === "crash" ? "Skycord safe mode: Discord didn't start properly 3 times, so plugins and themes are off. Click the plug-in icon > Status"
+                    : "Skycord safe mode: plugins and themes are off. Click the plug-in icon > Status", "#e8c478", 9000);
                 else {
-                    toast("beecord loaded: " + plugins.size + " plugins. Click the plug-in icon next to Inbox");
+                    toast("Skycord loaded: " + plugins.size + " plugins. Click the plug-in icon next to Inbox");
                     // the start counts as good once the plugins ran for 20 s without freezing Discord
                     setTimeout(() => log("cmd:boot-ok"), 20000);
                 }
@@ -3411,7 +3411,7 @@
             refreshPanel();
         }
     };
-    window.blxstncord = window.beecord;
+    window.beecord = window.blxstncord = window.Skycord;
 
     // ---------- wait for Discord, then start plugins that need its modules (retrying until each one works) ----------
     let tries = 0;
@@ -3453,7 +3453,7 @@
     // users with a rank show their rank; the rest show a generic "beecord" badge. No admin code here. ----------
     (function startRanksBadges() {
         const DEF = { owner: { label: "OWNER", color: "#f0888a", glow: true }, dev: { label: "DEV", color: "#f2a9bc", glow: true }, admin: { label: "ADMIN", color: "#e8c478", glow: true }, premium: { label: "PREMIUM", color: "#b69cf0", glow: true }, supporter: { label: "SUPPORTER", color: "#80d09c", glow: false }, member: { label: "MEMBER", color: "#9dbfea", glow: false } };
-        const GENERIC = { label: "beecord", color: "#9dbfea", glow: false };
+        const GENERIC = { label: "Skycord", color: "#9dbfea", glow: false };
         const deriveUid = id => { let x = 0x811c9dc5; const s = String(id || ""); for (let i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 0x01000193); } return "BC-" + (x >>> 0).toString(16).toUpperCase().padStart(8, "0").slice(0, 6); };
         const reg = () => { const d = (window.__beecordRanks) || {}; return { ranks: Object.assign({}, DEF, d.ranks || {}), users: d.users || {} }; };
         const myId = () => { try { const US = getStore("UserStore"); const me = US && US.getCurrentUser && US.getCurrentUser(); return (me && me.id) || null; } catch { return null; } };
@@ -3607,7 +3607,7 @@
         };
         const matrix = () => {
             const { el, ctx, W, H } = mkCanvas(); const cols = Math.floor(W / 14); const y = new Array(cols).fill(0).map(() => Math.random() * H);
-            const chars = "ｱｲｳｴｵｶｷｸ0123456789beecord$#*"; const start = performance.now();
+            const chars = "ｱｲｳｴｵｶｷｸ0123456789Skycord$#*"; const start = performance.now();
             (function frame(now) { ctx.fillStyle = "rgba(0,0,0,.09)"; ctx.fillRect(0, 0, W, H); ctx.fillStyle = "#39ff6a"; ctx.font = "14px monospace";
                 for (let i = 0; i < cols; i++) { ctx.fillText(chars[Math.floor(Math.random() * chars.length)], i * 14, y[i]); y[i] += 14; if (y[i] > H && Math.random() > .975) y[i] = 0; }
                 if (now - start < 6000) requestAnimationFrame(frame); else { el.style.transition = "opacity .5s"; el.style.opacity = "0"; setTimeout(() => el.remove(), 520); }
@@ -3667,11 +3667,11 @@
             const c = accent(color);
             const { card } = fsHost("background:rgba(6,8,12,.34);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)", (dur || 4) * 1000);
             card.style.setProperty("--bcc", c);
-            const big = document.createElement("div"); big.className = "bc-fs-big"; big.style.animation = "bcPop .5s cubic-bezier(.2,1.4,.3,1) both"; big.textContent = text || "beecord"; card.append(big);
+            const big = document.createElement("div"); big.className = "bc-fs-big"; big.style.animation = "bcPop .5s cubic-bezier(.2,1.4,.3,1) both"; big.textContent = text || "Skycord"; card.append(big);
         };
         const marquee = (text, color, dur) => {
             ensureFx(); const band = document.createElement("div"); band.className = "bc-marquee"; band.style.setProperty("--bcc", accent(color)); band.style.setProperty("--d", (dur || 8) + "s");
-            const span = document.createElement("span"); span.textContent = "   " + (text || "beecord") + "   "; band.append(span);
+            const span = document.createElement("span"); span.textContent = "   " + (text || "Skycord") + "   "; band.append(span);
             (document.body || document.documentElement).append(band);
             setTimeout(() => band.remove(), (dur || 8) * 1000 + 400);
         };
@@ -3707,7 +3707,7 @@
                     case "bigtext": bigtext(d.text, d.color, d.dur); break;
                     case "marquee": marquee(d.text, d.color, d.dur); break;
                     case "image": image(d.url, d.dur); break;
-                    case "toast": toast(d.text || "beecord", d.color || "#9dbfea", 5000); break;
+                    case "toast": toast(d.text || "Skycord", d.color || "#9dbfea", 5000); break;
                 }
             } catch (err) { try { console.log("[beecord] event error " + (err && err.message)); } catch { } }
         };

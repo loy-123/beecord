@@ -1,10 +1,10 @@
 // Silent Typing: other people never see "is typing...".
 // Drops the "POST /channels/<id>/typing" request, so it does not depend on Discord's internal modules.
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "typing",
     name: "Silent Typing",
     description: "Hides the \"is typing...\" indicator from other people while you type.",
-    author: "beecord",
+    author: "Skycord",
     version: "3.0.0",
     enabledByDefault: true,
     webpack: false,

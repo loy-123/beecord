@@ -1,10 +1,10 @@
 // Keyword Tracker: get a personal notification when one of your words shows up in any channel,
 // like a private @mention. Matches are listed in the Logs tab.
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "keyword-tracker",
     name: "Keyword Tracker",
     description: "Notifies you when your chosen words appear in any channel (a personal highlight). Matches show in the Logs tab.",
-    author: "beecord",
+    author: "Skycord",
     version: "1.0.0",
     category: "Tools",
     enabledByDefault: false,

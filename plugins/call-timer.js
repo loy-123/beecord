@@ -1,11 +1,11 @@
 // Call Timer: shows how long you've been connected to the current voice call, in a small HUD.
 // Uses Discord's voice store (not the on-screen buttons), so it runs from the moment you join until you
 // leave, and does NOT reset or disappear when you launch a game or the UI re-renders.
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "call-timer",
     name: "Call Timer",
     description: "Shows how long you've been in the current voice call. Runs from join to disconnect; never resets on game launch.",
-    author: "beecord",
+    author: "Skycord",
     version: "2.0.0",
     category: "Tools",
     enabledByDefault: false,

@@ -1,5 +1,5 @@
 @echo off
-title beecord log
+title Skycord log
 cd /d "%~dp0"
 node install.js log
 pause

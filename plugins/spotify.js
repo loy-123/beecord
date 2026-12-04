@@ -3,11 +3,11 @@
 // (loader.js runs media.ps1 for it while this plugin is on). No Spotify login or API key needed.
 let refreshSpotify = null;
 
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "spotify",
     name: "Spotify Controls",
     description: "Now-playing card above your user bar: play/pause, next, previous, shuffle, repeat/loop, volume, progress and album cover.",
-    author: "beecord",
+    author: "Skycord",
     version: "1.3.1",
     enabledByDefault: true,
     webpack: false,
@@ -438,8 +438,8 @@ let refreshSpotify = null;
             }
         });
 
-        // Should beecord animate right now? "on" (beecord's default) animates even under OS reduce-motion;
-        // "system" obeys the OS setting. The attribute is set on <html> by beecord's renderer.
+        // Should Skycord animate right now? "on" (Skycord's default) animates even under OS reduce-motion;
+        // "system" obeys the OS setting. The attribute is set on <html> by Skycord's renderer.
         const bcMotionOK = () => {
             try {
                 if (document.documentElement.getAttribute("data-bc-motion") === "on") return true;

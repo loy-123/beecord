@@ -1,9 +1,9 @@
 // Clock: a small always-visible clock in the corner of Discord (your local time, optional seconds and a second zone).
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "clock",
     name: "Clock",
     description: "A small clock in the corner of Discord, with optional seconds and a second time zone.",
-    author: "beecord",
+    author: "Skycord",
     version: "1.0.0",
     category: "Fun",
     enabledByDefault: false,

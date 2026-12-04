@@ -1,12 +1,12 @@
-// Accent Color: recolor beecord's own UI accent (the panel, highlights, HUDs) to any color you like,
-// live. Pick a preset or type a hex. Only restyles beecord — it doesn't touch Discord's own theme.
+// Accent Color: recolor Skycord's own UI accent (the panel, highlights, HUDs) to any color you like,
+// live. Pick a preset or type a hex. Only restyles Skycord — it doesn't touch Discord's own theme.
 let applyAccent = null;
 
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "accent-color",
     name: "Accent Color",
-    description: "Recolor beecord's accent (panel highlights, HUDs, toggles) to any color. Presets + custom hex. beecord-only, live.",
-    author: "beecord",
+    description: "Recolor Skycord's accent (panel highlights, HUDs, toggles) to any color. Presets + custom hex. Skycord-only, live.",
+    author: "Skycord",
     version: "1.0.0",
     category: "Look",
     enabledByDefault: false,
@@ -57,7 +57,7 @@ let applyAccent = null;
             const hexIn = api.ui.input(cur, v => { const n = /^#?[0-9a-f]{6}$/i.test(String(v).trim()); if (n) set(String(v).trim().replace(/^#?/, "#")); }, "#9dbfea");
             hexIn.style.width = "110px";
             view.replaceChildren(
-                api.ui.note("Recolors beecord's accent everywhere (panel, toggles, HUDs). Discord's own theme is unchanged."),
+                api.ui.note("Recolors Skycord's accent everywhere (panel, toggles, HUDs). Discord's own theme is unchanged."),
                 h("div", { style: "font-size:10.5px;font-weight:700;letter-spacing:.04em;color:var(--ig-accent,#9dbfea);text-transform:uppercase;margin-bottom:6px" }, "Presets"),
                 swatches,
                 api.ui.row("Custom color", h("div", { style: "display:flex;gap:8px;align-items:center" }, picker, hexIn)));

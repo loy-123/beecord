@@ -11,11 +11,11 @@
 // and the reason is written to log.txt (run show-log.bat).
 let blxMarkAll = null;   // lets the settings tab talk to the running plugin
 
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "mark-all-read",
     name: "Mark All Read",
     description: "Adds a button above the server list that marks every unread server channel and DM as read in one click.",
-    author: "beecord",
+    author: "Skycord",
     version: "1.1.1",
     enabledByDefault: true,
     webpack: true,

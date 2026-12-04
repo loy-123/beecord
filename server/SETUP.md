@@ -1,4 +1,4 @@
-# beecord ranks server — free setup (Cloudflare Workers)
+# Skycord ranks server — free setup (Cloudflare Workers)
 
 A tiny always-on API that stores ranks/UIDs centrally, so you can assign **unique UIDs in real time**
 and only *you* (who knows the admin key) can write. Everyone else only reads. Free, no credit card.
@@ -36,7 +36,7 @@ curl -X POST https://beecord-ranks.<you>.workers.dev/assign \
 ```
 A second user trying to take `uid":"001"` gets `409 uid already taken` — that's the uniqueness guard.
 
-## How beecord uses it (done in the client — ask me to wire it up)
+## How Skycord uses it (done in the client — ask me to wire it up)
 - **loader.js** fetches `GET /ranks` on startup + every few minutes (from Electron's main process, so
   Discord's page CSP doesn't block it) and injects it as `window.__beecordRanks`. Falls back to the
   bundled `data/ranks.json` when offline.
@@ -46,4 +46,4 @@ A second user trying to take `uid":"001"` gets `409 uid already taken` — that'
 
 Security notes: the `ADMIN_KEY` lives only in Cloudflare (as a secret) and on your own machine (in
 beecord's local settings). It is never in this repo and never sent to other users. Rotate it anytime by
-changing the secret in Cloudflare and re-entering it in beecord.
+changing the secret in Cloudflare and re-entering it in Skycord.

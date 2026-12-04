@@ -1,11 +1,11 @@
 // Keyword Censor: hide or blur any message that contains a word you list (your address, real name,
 // a project codename…), so it's not visible on screen when you share or screenshot. Blurred messages
 // reveal on hover. Purely visual and local — it changes nothing for anyone else and sends no message.
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "keyword-censor",
     name: "Keyword Censor",
     description: "Blur or hide messages containing sensitive words (for screen-sharing privacy). Blurred messages reveal on hover. Local & visual only.",
-    author: "beecord",
+    author: "Skycord",
     version: "1.0.0",
     category: "Privacy & Safety",
     enabledByDefault: false,

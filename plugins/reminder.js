@@ -1,11 +1,11 @@
-// Reminders: set a personal reminder, shown as a beecord notice when it's due.
+// Reminders: set a personal reminder, shown as a Skycord notice when it's due.
 //   In any message box type:  ;remind 10m take a break   ;remind 2h meeting   ;remind 1d call mom
 // The ;remind message is NOT sent. Reminders survive a reload (re-armed on start; overdue ones fire at once).
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "reminder",
     name: "Reminders",
-    description: "Set personal reminders with ;remind 10m text (s/m/h/d). They pop up as a beecord notice when due and survive a reload.",
-    author: "beecord",
+    description: "Set personal reminders with ;remind 10m text (s/m/h/d). They pop up as a Skycord notice when due and survive a reload.",
+    author: "Skycord",
     version: "1.0.0",
     category: "Tools",
     enabledByDefault: true,

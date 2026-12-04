@@ -21,11 +21,11 @@
 //
 // HARD LIMIT: Discord sends exactly the same event when someone unfriends you and when someone blocks you.
 // There is no way for any client mod to tell them apart, so both are logged as "REMOVED / BLOCKED".
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "friendship-notifier",
     name: "Friendship Notifier",
     description: "Logs + pop-up when someone removes/blocks you, sends you a friend request or withdraws it. Own tab in the Logs page.",
-    author: "beecord",
+    author: "Skycord",
     version: "1.2.0",
     enabledByDefault: true,
     webpack: false,   // start immediately, so the READY packet (your friend list) is not missed; stores are searched later

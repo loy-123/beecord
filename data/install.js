@@ -1,4 +1,4 @@
-// Beecord installer (Windows). Usage:
+// Skycord installer (Windows). Usage:
 //   node install.js            -> install
 //   node install.js uninstall  -> remove (also stops background auto-updater)
 //   node install.js log        -> show log.txt
@@ -230,7 +230,7 @@ function restartDiscord() {
 
 function uninstall() {
     console.log("======================================================");
-    console.log("               UNINSTALLING BEECORD");
+    console.log("               UNINSTALLING SKYCORD");
     console.log("======================================================");
     removeWatcher();
     cleanLegacy();
@@ -244,13 +244,13 @@ function uninstall() {
             n++;
         }
     }
-    console.log(n ? `Restored ${n} Discord file(s). Beecord has been uninstalled.` : "No active modifications found to remove.");
+    console.log(n ? `Restored ${n} Discord file(s). Skycord has been uninstalled.` : "No active modifications found to remove.");
     if (isDiscordRunning()) restartDiscord();
 }
 
 function install() {
     console.log("======================================================");
-    console.log("                BEECORD INSTALLATION");
+    console.log("                SKYCORD INSTALLATION");
     console.log("======================================================");
 
     if (fs.existsSync(discordDir)) cleanVencord();
@@ -328,7 +328,7 @@ function install() {
     }
 
     fs.writeFileSync(file, `${MARKER}\nrequire(${JSON.stringify(loaderPath)});\n${original}`);
-    console.log(`\nSuccess! Beecord has been installed to:`);
+    console.log(`\nSuccess! Skycord has been installed to:`);
     console.log(`  Discord: ${file}`);
     console.log(`  Root: ${targetRootDir}`);
     console.log(`  System: ${targetDataDir}`);

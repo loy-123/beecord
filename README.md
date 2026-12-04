@@ -1,12 +1,11 @@
-# beecord
+# Skycord
 
-A plugin & theme mod for the **Discord desktop app** on Windows. It adds a `beecord` section to Discord's
-settings with plugins (privacy, chat, tools, look) and custom CSS themes, in a dark imgui-style UI.
+A plugin & theme mod for the **Discord desktop app** on Windows. It adds a **plug-in** quick-open button next to **Inbox** with plugins (privacy, chat, tools, look) and custom CSS themes, in a dark imgui-style UI.
 
 It also **auto-updates from this repository**: once it's installed, each machine checks this repo in the
 background and pulls changes. You edit here, push, and everyone gets the update — no reinstall.
 
-> **Heads-up:** beecord modifies Discord's files. This is against Discord's Terms of Service and can get an
+> **Heads-up:** Skycord modifies Discord's files. This is against Discord's Terms of Service and can get an
 > account banned. Use it on an account you're willing to risk. Windows only.
 
 ---
@@ -22,7 +21,7 @@ Any one of these (all do the same thing):
 - Double-click **`beecord-installer.bat`**, **or**
 - In this folder, run: `node data/install.js`
 
-Then open **Discord → Settings → beecord**.
+Then open **click the **plug-in** icon next to **Inbox****.
 
 To **uninstall**: run the installer and click *Uninstall*, or `node data/install.js uninstall` (restores Discord).
 
@@ -33,7 +32,7 @@ To **uninstall**: run the installer and click *Uninstall*, or `node data/install
    ```json
    { "enabled": true, "owner": "YOUR_GITHUB_USERNAME", "repo": "beecord", "branch": "main", "intervalMinutes": 5, "restartOnCodeChange": true, "token": "" }
    ```
-2. Commit & push. Anyone who has installed beecord will auto-update within a few minutes (or on next launch).
+2. Commit & push. Anyone who has installed Skycord will auto-update within a few minutes (or on next launch).
 
 **How it works:** a background watcher (started at login) checks this repo's latest commit. On a change it
 downloads the repo zip, and refreshes `plugins/`, `data/`, `assets/` and bundled `themes/*.css` in

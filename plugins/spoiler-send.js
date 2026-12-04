@@ -1,9 +1,9 @@
 // Spoiler Send: start a message with ;spoiler (or ;sp) to wrap the whole thing in ||spoilers||.
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "spoiler-send",
     name: "Spoiler Send",
     description: "Start a message with ;spoiler (or ;sp) to send it hidden behind a spoiler.",
-    author: "beecord",
+    author: "Skycord",
     version: "1.0.0",
     category: "Chat",
     enabledByDefault: false,

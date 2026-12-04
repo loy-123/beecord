@@ -1,4 +1,4 @@
-// beecord ranks API — a Cloudflare Worker. Free, no credit card, globally fast, no server to maintain.
+// Skycord ranks API — a Cloudflare Worker. Free, no credit card, globally fast, no server to maintain.
 //
 // It stores the rank registry in a KV namespace and lets ONLY the owner (who knows ADMIN_KEY) assign
 // ranks + unique UIDs. Everyone else can only read. UID uniqueness is enforced server-side.
@@ -89,7 +89,7 @@ export default {
 
         // ---- public reads ----
         if (req.method === "GET" && url.pathname === "/ranks") {
-            // also return the set of active beecord users (self-registered via /seen, auto-expiring)
+            // also return the set of active Skycord users (self-registered via /seen, auto-expiring)
             let beecord = [];
             try { const l = await env.RANKS.list({ prefix: "p:" }); beecord = (l.keys || []).map(k => k.name.slice(2)); } catch { }
             return json(Object.assign({}, reg, { beecord }));
@@ -127,7 +127,7 @@ export default {
             return json(out);
         }
 
-        // ---- presence: a beecord client registers its OWN user id + profile (no admin key; cosmetic). ----
+        // ---- presence: a Skycord client registers its OWN user id + profile (no admin key; cosmetic). ----
         // p:<id> = recently-active set (14d, timestamp in metadata); a:<id> = ever-seen (permanent, "downloads");
         // u:<id> = {username, globalName, avatar} so the admin can show profiles instead of raw ids.
         if (req.method === "POST" && url.pathname === "/seen") {
@@ -248,7 +248,7 @@ export default {
                 let hwid = String(body.hwid || "").toLowerCase().trim();
                 const userId = String(body.userId || "").trim();
                 if (!hwid && /^\d{15,22}$/.test(userId)) { try { hwid = String((await env.RANKS.get("hw:" + userId)) || "").toLowerCase(); } catch { } }
-                if (!/^[a-f0-9]{16,64}$/.test(hwid)) return json({ error: "no hwid — the user must have opened beecord at least once, or paste a raw HWID" }, 400);
+                if (!/^[a-f0-9]{16,64}$/.test(hwid)) return json({ error: "no hwid — the user must have opened Skycord at least once, or paste a raw HWID" }, 400);
                 let who = userId; if (!who) { try { who = (await env.RANKS.get("hu:" + hwid)) || ""; } catch { } }
                 const rec = { hwid, userId: who, reason: String(body.reason || "").slice(0, 200), at: Date.now() };
                 await env.RANKS.put("ban:" + hwid, JSON.stringify(rec));

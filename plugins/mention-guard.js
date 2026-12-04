@@ -1,9 +1,9 @@
 // Mention Guard: asks before sending a message that would ping a lot of people (@everyone, @here, many users/roles).
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "mention-guard",
     name: "Mention Guard",
     description: "Asks for confirmation before you send a message with @everyone, @here, role pings or many user pings.",
-    author: "beecord",
+    author: "Skycord",
     version: "1.0.0",
     enabledByDefault: true,
     webpack: false,

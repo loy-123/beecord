@@ -1,10 +1,10 @@
 // Confetti: a burst of confetti when a celebration word shows up (gg, congrats, 🎉, happy birthday),
 // or any time you press Ctrl+Alt+C. Purely a local visual.
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "confetti",
     name: "Confetti",
     description: "A little confetti burst on “gg”, “congrats”, 🎉 or birthday wishes — or press Ctrl+Alt+C any time.",
-    author: "beecord",
+    author: "Skycord",
     version: "1.0.0",
     category: "Fun",
     enabledByDefault: false,

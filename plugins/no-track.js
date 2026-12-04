@@ -1,10 +1,10 @@
 // No Track: blocks Discord's analytics/telemetry requests (/science, /metrics, error reporting to Sentry).
 // Blocked requests are answered locally with "204 No Content", so Discord does not retry them.
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "no-track",
     name: "No Track",
     description: "Blocks Discord analytics and telemetry (/science, /metrics, Sentry error reports). Nothing you use stops working.",
-    author: "beecord",
+    author: "Skycord",
     version: "1.0.0",
     enabledByDefault: true,
     webpack: false,

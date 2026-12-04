@@ -1,11 +1,11 @@
 // Status Switcher: flip your presence (online / idle / do not disturb / invisible) from a quick picker
 // (Ctrl+Shift+S) without opening the user menu. Optional auto-invisible on startup for a private login.
 // Self-only: it just sets YOUR own Discord status, the same thing the account menu does.
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "status-switcher",
     name: "Status Switcher",
     description: "Quickly change your status (online/idle/dnd/invisible) with Ctrl+Shift+S. Optional auto-invisible when Discord starts.",
-    author: "beecord",
+    author: "Skycord",
     version: "1.0.0",
     category: "Privacy & Safety",
     enabledByDefault: false,

@@ -2,11 +2,11 @@
 // Discord tokens, API keys, private keys, passwords, e-mails, phone numbers, IP addresses, card numbers (Luhn),
 // IBANs, PESEL numbers, GPS coordinates and your own custom words (real name, street, school, ...).
 // Found something -> you get a dialog and decide. Tokens and private keys can be blocked outright.
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "leak-guard",
     name: "Leak Guard",
     description: "Warns before you send tokens, API keys, passwords, e-mails, phone numbers, IPs, card/IBAN/PESEL numbers, GPS coordinates or your own private words.",
-    author: "beecord",
+    author: "Skycord",
     version: "1.0.0",
     enabledByDefault: true,
     webpack: false,

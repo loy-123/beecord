@@ -1,11 +1,11 @@
 // Notebook: a personal popup (Ctrl+Shift+N) with three tabs — Notes (a scratchpad), Tasks (a checklist),
-// and Saved (snippets you keep). Everything is stored locally in beecord's settings; nothing is sent.
+// and Saved (snippets you keep). Everything is stored locally in Skycord's settings; nothing is sent.
 // Ctrl+Shift+Y saves the currently selected text straight into Saved.
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "notebook",
     name: "Notebook",
     description: "Personal notes, a task checklist, and saved snippets in one popup (Ctrl+Shift+N). Ctrl+Shift+Y saves the selected text. Local only.",
-    author: "beecord",
+    author: "Skycord",
     version: "1.0.0",
     category: "Tools",
     enabledByDefault: false,
@@ -120,6 +120,6 @@
     },
 
     options(api) {
-        return [api.ui.note("Ctrl+Shift+N opens the Notebook (Notes · Tasks · Saved). Ctrl+Shift+Y saves whatever text you've selected into Saved. Everything is stored locally in beecord.")];
+        return [api.ui.note("Ctrl+Shift+N opens the Notebook (Notes · Tasks · Saved). Ctrl+Shift+Y saves whatever text you've selected into Saved. Everything is stored locally in Skycord.")];
     }
 });

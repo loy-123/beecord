@@ -1,13 +1,13 @@
 /**
  * @name Christmas ImGui
- * @author beecord
+ * @author Skycord
  * @version 1.0.0
  * @description Festive Christmas ImGui theme: winter-night surfaces, frosty hairline borders, cranberry & pine accents, JetBrains Mono.
  */
 
 /* Palette (christmas): bg #080c12, child #0b1018, panel #0c121b, popup #101722, input #131b27, borders #172230-#253447,
    text #f1f6ff / #b6c5d9 / #687a92, cranberry #e86472, pine #67d691, fairy gold #f4ca6c, frost #9bd0ff.
-   The font "BC Mono" is JetBrains Mono, loaded by beecord itself (no download). */
+   The font "BC Mono" is JetBrains Mono, loaded by Skycord itself (no download). */
 
 :root, .theme-dark, .theme-darker, .theme-midnight, .visual-refresh, .visual-refresh.theme-dark, .visual-refresh .theme-dark {
   /* classic variable names */
@@ -218,7 +218,7 @@ main[class*="chatContent_"],
   color: #f3f7ff !important;
 }
 
-/* active voice / speaking / badges & beecord Spotify widget */
+/* active voice / speaking / badges & Skycord Spotify widget */
 [class*="avatarSpeaking_"],
 [class*="speaking_"] {
   box-shadow: inset 0 0 0 2px #67d691 !important;

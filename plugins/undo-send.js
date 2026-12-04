@@ -3,11 +3,11 @@
 // (optionally) the text is put back in the message box so you can fix it.
 // Note: the core answers a cancelled send with HTTP 400 and remembers its nonce, so Discord's automatic
 // retry can't sneak the message through (that was why undo used to fail).
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "undo-send",
     name: "Undo Send",
     description: "Waits a few seconds before a message is really sent and shows an Undo button (or press Esc / Ctrl+Z) to stop it.",
-    author: "beecord",
+    author: "Skycord",
     version: "1.1.0",
     enabledByDefault: false,
     webpack: false,

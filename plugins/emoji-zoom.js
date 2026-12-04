@@ -1,9 +1,9 @@
 // Emoji Zoom: hover a custom emoji, sticker or reaction to see a large preview with its name.
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "emoji-zoom",
     name: "Emoji Zoom",
     description: "Hover a custom emoji, sticker or reaction in chat to see a big preview and its name.",
-    author: "beecord",
+    author: "Skycord",
     version: "1.0.0",
     category: "Look",
     enabledByDefault: false,

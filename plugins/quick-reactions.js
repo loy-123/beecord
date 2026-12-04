@@ -1,10 +1,10 @@
 // Quick Reactions: hover a message to get a little row of your favourite emoji; click one to react.
 // Uses Discord's own reaction action (no token handling).
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "quick-reactions",
     name: "Quick Reactions",
     description: "Hover a message to get one-click buttons for your favourite reactions.",
-    author: "beecord",
+    author: "Skycord",
     version: "1.0.0",
     category: "Chat",
     enabledByDefault: false,

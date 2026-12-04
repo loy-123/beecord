@@ -1,11 +1,11 @@
 // Custom Cursor: replace the mouse cursor while you're over Discord. Static styles use plain CSS; animated
 // built-ins, your own image/GIF, and imported .ani/.cur files hide the real pointer and draw a follower
 // element (CSS cursors can't animate). Only affects the Discord window; normal everywhere else.
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "custom-cursor",
     name: "Custom Cursor",
     description: "Give Discord its own cursor: static styles, animated built-ins, your image/GIF, or an imported .ani/.cur file. Only affects Discord.",
-    author: "beecord",
+    author: "Skycord",
     version: "3.0.0",
     category: "Look",
     enabledByDefault: false,

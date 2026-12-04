@@ -1,10 +1,10 @@
 // Media Volume: videos and audio files in chat start at your volume instead of full blast,
 // and starting one pauses the others.
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "media-volume",
     name: "Media Volume",
     description: "Videos and audio in chat start at your chosen volume (not 100%), and playing one pauses the others.",
-    author: "beecord",
+    author: "Skycord",
     version: "1.0.0",
     enabledByDefault: true,
     webpack: false,

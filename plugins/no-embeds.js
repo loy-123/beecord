@@ -1,9 +1,9 @@
 // No Link Embeds: links you send don't get a big preview card (SUPPRESS_EMBEDS = 1 << 2).
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "no-embeds",
     name: "No Link Embeds",
     description: "Links in your messages are sent without the preview card. Start a message with @embed to keep the preview.",
-    author: "beecord",
+    author: "Skycord",
     version: "1.0.0",
     enabledByDefault: false,
     webpack: false,

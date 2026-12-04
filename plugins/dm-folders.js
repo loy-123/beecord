@@ -1,9 +1,9 @@
-// DM Folders v2.0.0 for Beecord
+// DM Folders v2.0.0 for Skycord
 // Rewritten from scratch for zero-lag rendering, keyed DOM reuse, full theme support (Christmas ImGui & Celestial ImGui),
 // and virtualizer-safe scrolling with all Direct Message profiles intact.
 // Author: blxstn (2026)
 
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "dm-folders",
     name: "DM Folders",
     description: "Create and organize folders in your Direct Messages sidebar with drag & drop, arrow reordering, custom names, and theme-aware colors.",

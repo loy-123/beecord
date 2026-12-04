@@ -1,9 +1,9 @@
 // Image Tools: hover an image in chat to get Copy / Save / Open buttons, and scroll to zoom the full-size view.
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "image-tools",
     name: "Image Tools",
     description: "Hover a chat image for Copy / Save / Open buttons, and scroll on the full-size image to zoom.",
-    author: "beecord",
+    author: "Skycord",
     version: "1.0.0",
     category: "Tools",
     enabledByDefault: false,

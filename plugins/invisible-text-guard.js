@@ -5,11 +5,11 @@
 //  - removes them from text you copy out of Discord,
 //  - marks received messages that contain them.
 // Emoji keep working: joiners inside emoji (👨‍👩‍👧) and flag tags (🏴󠁧󠁢󠁳󠁣󠁴󠁿) are kept.
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "invisible-text-guard",
     name: "Invisible Text Guard",
     description: "Strips hidden zero-width / bidi / tag characters (used for invisible watermarks) from messages you send and text you copy, and marks messages that contain them.",
-    author: "beecord",
+    author: "Skycord",
     version: "1.0.0",
     enabledByDefault: true,
     webpack: false,

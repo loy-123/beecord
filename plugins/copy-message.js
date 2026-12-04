@@ -1,9 +1,9 @@
 // Copy Message: Alt+click a message to copy its full text to the clipboard (handy on long messages).
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "copy-message",
     name: "Copy Message",
     description: "Alt+click a message to copy its full text. (Read Aloud, if on, uses Alt+click too — pick one.)",
-    author: "beecord",
+    author: "Skycord",
     version: "1.0.0",
     category: "Tools",
     enabledByDefault: false,

@@ -1,10 +1,10 @@
-// 2048: a quick self-contained mini-game in a beecord popup. Open with Ctrl+Shift+G, play with the
+// 2048: a quick self-contained mini-game in a Skycord popup. Open with Ctrl+Shift+G, play with the
 // arrow keys (or WASD), R for a new game, Esc to close. Your best score is saved. No Discord data touched.
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "mini-2048",
     name: "2048",
     description: "A tiny 2048 game. Ctrl+Shift+G to open, arrow keys / WASD to play, R for new game. Best score is saved.",
-    author: "beecord",
+    author: "Skycord",
     version: "1.0.0",
     category: "Fun",
     enabledByDefault: false,

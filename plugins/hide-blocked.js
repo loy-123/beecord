@@ -1,9 +1,9 @@
 // Hide Blocked: fully hides messages from users you've blocked or ignored, plus the "N blocked messages" dividers.
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "hide-blocked",
     name: "Hide Blocked",
     description: "Completely hides messages and “blocked messages” dividers from users you've blocked or ignored.",
-    author: "beecord",
+    author: "Skycord",
     version: "1.0.0",
     category: "Privacy & Safety",
     enabledByDefault: false,

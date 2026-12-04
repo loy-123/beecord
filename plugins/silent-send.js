@@ -1,10 +1,10 @@
 // Silent Send: sends your messages as @silent (no push/desktop notification for the people you message).
 // Same flag Discord uses for "@silent" messages (SUPPRESS_NOTIFICATIONS = 1 << 12).
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "silent-send",
     name: "Silent Send",
     description: "Sends messages as @silent so they don't trigger notifications. Start a message with @loud to notify normally.",
-    author: "beecord",
+    author: "Skycord",
     version: "1.0.0",
     enabledByDefault: false,
     webpack: false,

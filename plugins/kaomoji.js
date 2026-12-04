@@ -1,10 +1,10 @@
 // Kaomoji: type a short code like ;;shrug anywhere in a message and it becomes a kaomoji.
 // Also a one-click picker in the settings that copies a kaomoji to your clipboard.
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "kaomoji",
     name: "Kaomoji",
     description: "Type ;;shrug, ;;flip, ;;happy … to drop in a kaomoji, or pick one from the settings to copy.",
-    author: "beecord",
+    author: "Skycord",
     version: "1.0.0",
     category: "Chat",
     enabledByDefault: false,

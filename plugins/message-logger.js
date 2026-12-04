@@ -1,5 +1,5 @@
 // Message Logger v1.6.0: deleted messages stay visible in the chat (red, marked "DELETED") and are listed in
-// Discord Settings > beecord > Logs, until YOU remove them (x on a message / "Clear all logs" button).
+// Discord Settings > Skycord > Logs, until YOU remove them (x on a message / "Clear all logs" button).
 // Images, videos and files are downloaded when the message arrives and kept in IndexedDB, so they still
 // open after the message is deleted (Discord's CDN links stop working or expire after a delete).
 //
@@ -27,11 +27,11 @@ let blxMsgLog = null; // lets the settings tab talk to the running plugin
 let blxMsgLogWhy = ""; // why the plugin could not start (shown in its settings)
 let blxMsgLogNote = ""; // extra info shown in the settings while it runs
 
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "message-logger",
     name: "Message Logger",
     description: "Keeps deleted messages and their media visible (red, DELETED) in DMs and servers, and lists them in the Logs tab until you clear them.",
-    author: "beecord",
+    author: "Skycord",
     version: "1.6.0",
     enabledByDefault: true,
     webpack: true,
@@ -448,9 +448,9 @@ let blxMsgLogNote = ""; // extra info shown in the settings while it runs
         }
         function onDelete(action) {
             try {
-                if (!action || action.beecord) return; // beecord removing a message you cancelled (Undo Send etc.)
+                if (!action || action.beecord) return; // Skycord removing a message you cancelled (Undo Send etc.)
                 const ids = action.type === "MESSAGE_DELETE_BULK" ? (action.ids || []) : [action.id];
-                const bcCore = window.beecord || window.blxstncord;
+                const bcCore = window.Skycord || window.Skycord || window.blxstncord;
                 let n = 0;
                 for (const id of ids) {
                     if (!id || (bcCore && bcCore.isCancelled && bcCore.isCancelled(id))) continue;
@@ -952,7 +952,7 @@ let blxMsgLogNote = ""; // extra info shown in the settings while it runs
             changed();
         }
 
-        // the "Logs" tab in Discord Settings > beecord reads from here
+        // the "Logs" tab in Discord Settings > Skycord reads from here
         if (api.logs) api.logs.register({
             title: "Deleted messages",
             list: () => log.map(r => ({
@@ -1025,7 +1025,7 @@ let blxMsgLogNote = ""; // extra info shown in the settings while it runs
             row("Do not log my own deleted messages", toggle(api.settings.get("ignoreSelf", false), v => api.settings.set("ignoreSelf", v))),
             row("Clear the log of the open channel", chip("clear channel", () => blxMsgLog.clearHere())),
             row("Clear the whole log", chip("clear everything", () => blxMsgLog.clearAll())),
-            note("Deleted messages stay in the chat in red with a DELETED tag, and all of them are listed in the Logs tab (Settings > beecord > Logs). Only messages that arrived or were loaded while Discord was running can be kept; media is downloaded when the message arrives (max 25 MB per file, 400 MB total). The log holds the last 1000. Close and reopen this panel to refresh the status line.")
+            note("Deleted messages stay in the chat in red with a DELETED tag, and all of them are listed in the Logs tab (Settings > Skycord > Logs). Only messages that arrived or were loaded while Discord was running can be kept; media is downloaded when the message arrives (max 25 MB per file, 400 MB total). The log holds the last 1000. Close and reopen this panel to refresh the status line.")
         ];
     }
 });

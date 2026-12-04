@@ -1,10 +1,10 @@
 // Full Timestamps: shows message times the way you want (24h, seconds, always with the date).
 // Safe with React: we never touch Discord's text, we only add a data attribute and show it with CSS ::after.
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "full-timestamps",
     name: "Full Timestamps",
     description: "Shows message times in your format: 24-hour clock, seconds, and the full date instead of \"Today at\" / \"Yesterday at\".",
-    author: "beecord",
+    author: "Skycord",
     version: "1.0.0",
     enabledByDefault: false,
     webpack: false,

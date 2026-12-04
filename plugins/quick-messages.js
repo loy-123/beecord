@@ -1,10 +1,10 @@
 // Quick Messages: save canned messages and drop them into the chat box with a hotkey picker (Ctrl+Shift+Q).
 // Inserts into the box so you can still edit before sending.
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "quick-messages",
     name: "Quick Messages",
     description: "Save canned messages and insert them with Ctrl+Shift+Q (a quick picker, press 1-9 to pick). Great for common replies.",
-    author: "beecord",
+    author: "Skycord",
     version: "1.0.0",
     category: "Tools",
     enabledByDefault: false,

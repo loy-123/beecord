@@ -1,11 +1,11 @@
-// Hotkeys: bind your own keyboard shortcuts to common actions — open beecord, toggle mute/deafen,
+// Hotkeys: bind your own keyboard shortcuts to common actions — open Skycord, toggle mute/deafen,
 // toggle invisible, mark the current channel read, or reload. Each shortcut needs a modifier
 // (Ctrl/Shift/Alt). Actions that rely on a Discord module degrade to a toast if it isn't found.
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "hotkeys",
     name: "Hotkeys",
-    description: "Assign custom keyboard shortcuts to actions: open beecord, toggle mute/deafen, toggle invisible, mark read, reload. Each needs a modifier.",
-    author: "beecord",
+    description: "Assign custom keyboard shortcuts to actions: open Skycord, toggle mute/deafen, toggle invisible, mark read, reload. Each needs a modifier.",
+    author: "Skycord",
     version: "1.0.0",
     category: "Tools",
     enabledByDefault: false,
@@ -38,7 +38,7 @@
         };
 
         const ACTIONS = [
-            { id: "panel", label: "Open beecord panel", run: () => { const bc = window.beecord || window.blxstncord; bc && bc.open ? bc.open() : api.toast("beecord panel unavailable", "#e8c478", 1600); } },
+            { id: "panel", label: "Open Skycord panel", run: () => { const bc = window.Skycord || window.Skycord || window.blxstncord; bc && bc.open ? bc.open() : api.toast("Skycord panel unavailable", "#e8c478", 1600); } },
             { id: "mute", label: "Toggle mute", run: () => callProp("toggleSelfMute") },
             { id: "deafen", label: "Toggle deafen", run: () => callProp("toggleSelfDeaf") },
             { id: "invisible", label: "Toggle invisible", run: toggleInvisible },
@@ -66,7 +66,7 @@
     options(api) {
         const h = api.ui.h;
         const ACTIONS = [
-            ["panel", "Open beecord panel"], ["mute", "Toggle mute"], ["deafen", "Toggle deafen"],
+            ["panel", "Open Skycord panel"], ["mute", "Toggle mute"], ["deafen", "Toggle deafen"],
             ["invisible", "Toggle invisible"], ["markread", "Mark channel read"], ["reload", "Reload Discord"]
         ];
         const binds = () => { const v = api.settings.get("binds", {}); return v && typeof v === "object" ? v : {}; };

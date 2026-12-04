@@ -1,5 +1,5 @@
 // Plugin template. Files starting with "_" are ignored, so copy this to a new file
-// (for example my-plugin.js), change the id/name, then press "Rescan plugins" in the beecord tab.
+// (for example my-plugin.js), change the id/name, then press "Rescan plugins" in the Skycord tab.
 //
 // api.settings.get(key, default) / api.settings.set(key, value)   saved per plugin
 // api.webpack.findByProps(needles, ...props) / findByPrototype(needles, name)   find Discord modules
@@ -8,7 +8,7 @@
 // api.on(target, event, fn, opts)   event listener, removed on stop
 // api.cleanup(fn)   your own cleanup, runs on stop
 // api.ui: h, toggle, row, note, chips, textarea   build the options UI
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "my-plugin",            // unique, never change it later (settings are stored under it)
     name: "My Plugin",
     description: "What it does.",

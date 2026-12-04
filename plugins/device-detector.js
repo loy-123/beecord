@@ -15,11 +15,11 @@
 
 let blxDevScan = null;
 
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "device-detector",
     name: "Device Detector",
     description: "Shows each user's device (PC, phone, browser, console) on their avatar. Detects devices even when users set their status to offline / invisible.",
-    author: "beecord",
+    author: "Skycord",
     version: "2.5.0",
     enabledByDefault: true,
     webpack: true,

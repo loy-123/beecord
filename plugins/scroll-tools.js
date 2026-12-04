@@ -1,9 +1,9 @@
 // Scroll Tools: a floating button to jump to the newest message, and a key (Home-like) to jump to the top.
-(window.beecord || window.blxstncord).definePlugin({
+(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
     id: "scroll-tools",
     name: "Scroll Tools",
     description: "A “jump to newest” button when you scroll up, and Alt+Home to jump to the very start of a chat.",
-    author: "beecord",
+    author: "Skycord",
     version: "1.0.0",
     category: "Tools",
     enabledByDefault: false,

@@ -1,5 +1,5 @@
 {
-  "_comment": "beecord ranks registry. 'server' is the live ranks API (Cloudflare Worker): clients fetch it for real-time ranks/UIDs; the entries below are only the offline fallback. Assign ranks in the owner admin panel (Ctrl+Shift+A) — with the server set, assignments are saved server-side (unique UIDs enforced).",
+  "_comment": "Skycord ranks registry. 'server' is the live ranks API (Cloudflare Worker): clients fetch it for real-time ranks/UIDs; the entries below are only the offline fallback. Assign ranks in the owner admin panel (Ctrl+Shift+A) — with the server set, assignments are saved server-side (unique UIDs enforced).",
   "server": "https://beecord-ranks.stxrdy123.workers.dev",
   "ranks": {
     "owner":     { "label": "OWNER",     "color": "#f0888a", "glow": true,  "priority": 100 },
