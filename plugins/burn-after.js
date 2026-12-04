@@ -52,11 +52,17 @@
             }
         };
 
-        let busy = false;
+        let busy = false, hadBurn = false;
         const tick = async () => {
+            if (document.hidden) return;
+            const q = queue();
+            if (!q.length) {
+                if (hadBurn) { hadBurn = false; markAll(); }
+                return;
+            }
+            hadBurn = true;
             markAll();
             if (busy || !token) return;
-            const q = queue();
             const due = q.filter(x => x.at <= Date.now());
             if (!due.length) return;
             busy = true;

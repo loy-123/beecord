@@ -93,40 +93,47 @@ let blxMarkAll = null;   // lets the settings tab talk to the running plugin
             return out;
         }
 
-        function collect() {
+        function collect(stopOnFirst = false) {
             const rs = readState();
             if (!rs) throw new Error("Discord's read-state store was not found");
             const found = new Map();   // channel id -> last message id
             let skipped = 0;
             const consider = (id, force) => {
                 id = id && typeof id === "object" ? id.id : id;
-                if (!id || found.has(String(id))) return;
+                if (!id || found.has(String(id))) return false;
                 id = String(id);
                 let unread = !!force;
                 if (!unread) { try { unread = !!rs.hasUnread(id); } catch { } }
-                if (!unread) return;
+                if (!unread) return false;
                 let m = null;
                 try { m = rs.lastMessageId(id); } catch { }
-                if (m) found.set(id, String(m)); else skipped++;
+                if (m) {
+                    found.set(id, String(m));
+                    return stopOnFirst;
+                }
+                skipped++;
+                return false;
             };
             const dms = api.settings.get("dms", true);
             const servers = api.settings.get("servers", true);
             const cs = channelStore();
-            if (servers) {
-                const gs = guildStore();
-                if (!gs) throw new Error("Discord's guild store was not found");
-                for (const gid of Object.keys(gs.getGuilds() || {})) for (const ch of guildChannels(gid)) consider(ch);
-            }
             if (dms && cs) {
                 let list = [];
                 try { list = cs.getSortedPrivateChannels ? cs.getSortedPrivateChannels() : Object.values(cs.getMutablePrivateChannels ? cs.getMutablePrivateChannels() : {}); } catch { }
-                for (const ch of list || []) consider(ch);
+                for (const ch of list || []) if (consider(ch)) return { found, skipped, rs };
+            }
+            if (servers) {
+                const gs = guildStore();
+                if (!gs) throw new Error("Discord's guild store was not found");
+                for (const gid of Object.keys(gs.getGuilds() || {})) {
+                    for (const ch of guildChannels(gid)) if (consider(ch)) return { found, skipped, rs };
+                }
             }
             try {
                 for (const id of (rs.getMentionChannelIds ? rs.getMentionChannelIds() : []) || []) {
                     let isDm = false;
                     try { const c = cs && cs.getChannel(id); isDm = !!c && !(c.guild_id || c.guildId); } catch { }
-                    if (isDm ? dms : servers) consider(id, false);
+                    if ((isDm ? dms : servers) && consider(id, false)) return { found, skipped, rs };
                 }
             } catch { }
             return { found, skipped, rs };
@@ -219,11 +226,11 @@ let blxMarkAll = null;   // lets the settings tab talk to the running plugin
         function setVisible(v) { btn.classList.toggle("bmr-hide", !v); }
         let warned = false;
         function refresh() {
-            if (Date.now() < holdUntil) return;
+            if (document.hidden || Date.now() < holdUntil) return;
             try {
-                const n = collect().found.size;
-                lastInfo = n + " unread channel(s)";
-                setVisible(n > 0);
+                const hasAny = collect(true).found.size > 0;
+                lastInfo = hasAny ? "unread channels present" : "0 unread channel(s)";
+                setVisible(hasAny);
                 warned = false;
             } catch (e) {
                 setVisible(false);
@@ -231,10 +238,10 @@ let blxMarkAll = null;   // lets the settings tab talk to the running plugin
             }
         }
         let checkTimer = 0;
-        const soon = ms => { if (checkTimer) return; checkTimer = setTimeout(() => { checkTimer = 0; refresh(); }, ms || 250); };
+        const soon = ms => { if (checkTimer) return; checkTimer = setTimeout(() => { checkTimer = 0; refresh(); }, ms || 350); };
         // Discord events make it instant; a slow poll is the safety net
         const EVENTS = ["MESSAGE_CREATE", "MESSAGE_ACK", "CHANNEL_ACK", "BULK_ACK", "LOAD_MESSAGES_SUCCESS", "GUILD_CREATE", "CONNECTION_OPEN"];
-        let subscribed = null, subTries = 0;
+        let subscribed = null, subTries = 0, pollTick = 0;
         function trySubscribe() {
             if (subscribed || subTries++ > 40) return;
             let d = null;
@@ -245,7 +252,11 @@ let blxMarkAll = null;   // lets the settings tab talk to the running plugin
             api.log("watching " + EVENTS.length + " Discord events for unread changes");
         }
         const firstCheck = setTimeout(() => { trySubscribe(); refresh(); }, 3000);
-        const unreadPoll = setInterval(() => { trySubscribe(); refresh(); }, 2000);
+        const unreadPoll = setInterval(() => {
+            if (document.hidden) return;
+            trySubscribe();
+            if (!subscribed || (pollTick++ % 5 === 0)) refresh();
+        }, 3000);
 
         // ---------- placement: top of the server bar, or a floating button as fallback ----------
         let mode = "";
@@ -254,6 +265,7 @@ let blxMarkAll = null;   // lets the settings tab talk to the running plugin
             return (list && list.closest("nav")) || document.querySelector('nav[aria-label*="erver" i]');
         };
         function place() {
+            if (mode === "nav" && !api.settings.get("floating", false) && btn.isConnected && btn.parentElement && btn.parentElement.firstChild === btn) return;
             const nav = api.settings.get("floating", false) ? null : serverNav();
             if (nav) {
                 if (btn.parentElement !== nav || nav.firstChild !== btn) nav.insertBefore(btn, nav.firstChild);

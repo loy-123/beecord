@@ -64,7 +64,7 @@
             a[data-bc-link="danger"]::before{content:"⚠ ";text-decoration:none;display:inline-block}
             a[data-bc-link="warn"]{text-decoration:underline wavy #f0b232!important}`);
         const mark = () => {
-            if (!api.settings.get("mark", true)) return;
+            if (document.hidden || !api.settings.get("mark", true)) return;
             for (const a of document.querySelectorAll('li[id^="chat-messages-"] a[href], [class*="embed"] a[href]')) {
                 if (a.__bcChecked === a.href) continue;
                 a.__bcChecked = a.href;
@@ -73,7 +73,7 @@
                 else a.removeAttribute("data-bc-link");
             }
         };
-        api.dom.observe(mark); // shared core watcher
+        api.dom.observe(mark, { throttle: 350 }); // shared core watcher
         api.cleanup(() => { for (const a of document.querySelectorAll("a[data-bc-link]")) { a.removeAttribute("data-bc-link"); a.__bcChecked = null; } });
 
         const approved = new WeakSet();
