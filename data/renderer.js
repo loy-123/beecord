@@ -3716,7 +3716,7 @@
             (document.head || document.documentElement).append(s);
         };
 
-        let motdEl = null, cdEl = null, cdTimer = null, cdId = null, host = null, appliedAccent = false, lastState = {};
+        let motdEl = null, cdEl = null, cdTimer = null, cdId = null, pollTimer = null, host = null, appliedAccent = false, lastState = {};
         const getHost = () => { if (!host) { ensure(); host = document.createElement("div"); host.className = "bc-st-host"; (document.body || document.documentElement).append(host); } return host; };
 
         const renderMotd = (m) => {
@@ -3764,7 +3764,9 @@
 
         const MAX_POLL_RESETS = 3;
         const renderPoll = (wrap, p) => {
-            if (!p || !p.q || !p.open || LSget("bc_poll_hide_" + p.id) === "1") return;
+            if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+            const endsAt = p && p.endsAt ? Number(p.endsAt) : 0;
+            if (!p || !p.q || !p.open || (endsAt > 0 && Date.now() >= endsAt) || LSget("bc_poll_hide_" + p.id) === "1") return;
             const voted = LSget("bc_voted_" + p.id) === "1";
             const optRaw = LSget("bc_vote_opt_" + p.id, "");
             const chosenOpt = optRaw !== "" && Number.isInteger(Number(optRaw)) ? Number(optRaw) : null;
@@ -3806,25 +3808,47 @@
                     row.append(bar, tx); card.append(row);
                 }
             });
+            const f = document.createElement("div"); f.className = "bc-card-f";
+            const statusSpan = document.createElement("span");
             if (voted) {
                 const chosenLabel = chosenOpt !== null && p.opts[chosenOpt] ? p.opts[chosenOpt].t : null;
-                const f = document.createElement("div"); f.className = "bc-card-f";
-                f.textContent = (chosenLabel ? "Wybrano: " + chosenLabel + " · " : "zagłosowano · ") + total + " gł." + (resetsLeft === 0 ? " (limit zmian wykorzystany)" : "");
-                card.append(f);
-                if (resetsLeft > 0) {
-                    const acts = document.createElement("div"); acts.className = "bc-acts";
-                    const rst = document.createElement("button"); rst.type = "button"; rst.className = "bc-act";
-                    rst.textContent = "Zmień wybór (" + resetsLeft + "/" + MAX_POLL_RESETS + ")";
-                    rst.onclick = () => {
-                        if (chosenOpt !== null) LSset("bc_vote_prev_" + p.id, String(chosenOpt));
-                        LSset("bc_vote_resets_" + p.id, String(resetsUsed + 1));
-                        LSset("bc_voted_" + p.id, "0");
-                        LSset("bc_vote_opt_" + p.id, "");
-                        renderAll(lastState);
+                statusSpan.textContent = (chosenLabel ? "Wybrano: " + chosenLabel + " · " : "zagłosowano · ") + total + " gł." + (resetsLeft === 0 ? " (limit zmian wykorzystany)" : "");
+            }
+            const timerSpan = document.createElement("span");
+            if (voted || endsAt > 0) {
+                if (voted) f.append(statusSpan);
+                if (endsAt > 0) {
+                    if (voted) f.append(document.createTextNode(" · "));
+                    f.append(timerSpan);
+                    const tickPoll = () => {
+                        if (!card.isConnected) { clearInterval(pollTimer); pollTimer = null; return; }
+                        const left = endsAt - Date.now();
+                        if (left <= 0) {
+                            clearInterval(pollTimer); pollTimer = null;
+                            p.open = false;
+                            renderAll(lastState);
+                            return;
+                        }
+                        timerSpan.textContent = "⏱ " + fmtDur(left);
                     };
-                    acts.append(rst);
-                    card.append(acts);
+                    tickPoll();
+                    pollTimer = setInterval(tickPoll, 1000);
                 }
+                card.append(f);
+            }
+            if (voted && resetsLeft > 0) {
+                const acts = document.createElement("div"); acts.className = "bc-acts";
+                const rst = document.createElement("button"); rst.type = "button"; rst.className = "bc-act";
+                rst.textContent = "Zmień wybór (" + resetsLeft + "/" + MAX_POLL_RESETS + ")";
+                rst.onclick = () => {
+                    if (chosenOpt !== null) LSset("bc_vote_prev_" + p.id, String(chosenOpt));
+                    LSset("bc_vote_resets_" + p.id, String(resetsUsed + 1));
+                    LSset("bc_voted_" + p.id, "0");
+                    LSset("bc_vote_opt_" + p.id, "");
+                    renderAll(lastState);
+                };
+                acts.append(rst);
+                card.append(acts);
             }
             wrap.append(card);
         };

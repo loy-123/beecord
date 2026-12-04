@@ -554,7 +554,25 @@ async function pollState(wc) {
 function beecordInteract(path, payload) {
     const base = ranksServerUrl();
     if (!base || typeof fetch !== "function") return;
-    try { fetch(base + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }).then(() => { lastStateJson = ""; pollState(eventPollWC); }).catch(() => { }); } catch { }
+    try {
+        fetch(base + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })
+            .then(async res => {
+                let d = null;
+                try { d = await res.json(); } catch { }
+                if (res.ok && d && d.poll && eventPollWC && !eventPollWC.isDestroyed()) {
+                    const pJs = JSON.stringify(d.poll);
+                    try {
+                        const prev = lastStateJson ? JSON.parse(lastStateJson) : {};
+                        prev.poll = d.poll;
+                        lastStateJson = JSON.stringify(prev);
+                    } catch { lastStateJson = ""; }
+                    await eventPollWC.executeJavaScript(`window.__beecordState=Object.assign({},window.__beecordState||{},{poll:${pJs}});window.dispatchEvent(new CustomEvent("beecord-state"));`).catch(() => { });
+                    return;
+                }
+                lastStateJson = "";
+                pollState(eventPollWC);
+            }).catch(() => { });
+    } catch { }
 }
 function startEventPoll(wc) {
     eventPollWC = wc;

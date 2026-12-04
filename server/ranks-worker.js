@@ -90,7 +90,16 @@ export default {
         if (req.method === "GET" && url.pathname === "/state") {
             const out = {};
             for (const k of ["motd", "poll", "giveaway", "countdown", "accent"]) {
-                try { const s = await env.RANKS.get(k); if (s) out[k] = JSON.parse(s); } catch { }
+                try {
+                    const s = await env.RANKS.get(k);
+                    if (!s) continue;
+                    const v = JSON.parse(s);
+                    if (k === "poll" && v && v.open && v.endsAt && Date.now() >= Number(v.endsAt)) {
+                        v.open = false;
+                        try { await env.RANKS.put("poll", JSON.stringify(v)); } catch { }
+                    }
+                    out[k] = v;
+                } catch { }
             }
             return json(out);
         }
@@ -135,7 +144,10 @@ export default {
             if (!/^\d{15,22}$/.test(uid)) return json({ error: "bad user" }, 400);
             const s = await env.RANKS.get("poll"); if (!s) return json({ error: "no poll" }, 404);
             const poll = JSON.parse(s);
-            if (!poll.open) return json({ error: "closed" }, 409);
+            if (!poll.open || (poll.endsAt && Date.now() >= Number(poll.endsAt))) {
+                if (poll.open) { poll.open = false; try { await env.RANKS.put("poll", JSON.stringify(poll)); } catch { } }
+                return json({ error: "closed" }, 409);
+            }
             if (!(opt >= 0 && opt < poll.opts.length)) return json({ error: "bad option" }, 400);
             const vk = "pvote:" + poll.id + ":" + uid;
             const prevRaw = await env.RANKS.get(vk);
@@ -248,7 +260,14 @@ export default {
                 const q = String(body.q || "").slice(0, 200);
                 const opts = (Array.isArray(body.opts) ? body.opts : []).map(o => String(o).slice(0, 80)).filter(Boolean).slice(0, 6);
                 if (!q || opts.length < 2) return json({ error: "need a question and 2+ options" }, 400);
-                const poll = { id: Date.now(), q, opts: opts.map(t => ({ t, n: 0 })), at: Date.now(), open: true };
+                const now = Date.now();
+                const mins = Number(body.durationMin || 0);
+                const rawEnds = Number(body.endsAt || 0);
+                const endsAt = mins > 0
+                    ? now + Math.min(43200, Math.max(1, mins)) * 60000
+                    : (rawEnds > now ? Math.min(now + 43200 * 60000, rawEnds) : 0);
+                const poll = { id: now, q, opts: opts.map(t => ({ t, n: 0 })), at: now, open: true };
+                if (endsAt > now) poll.endsAt = endsAt;
                 await env.RANKS.put("poll", JSON.stringify(poll)); return json({ ok: true, poll });
             }
             if (url.pathname === "/giveaway") {
