@@ -2912,9 +2912,9 @@
         if (!panel) return;
         const winSig = window.innerWidth + "x" + window.innerHeight + ":" + (sidebarEl && sidebarEl.isConnected ? 1 : 0);
         if (!force && winSig === lastPosSig && panel.style.left) return;
-        const g = settingsRegion();
+        const g = panelLeft > 0 ? settingsRegion() : null;
         if (!g) {
-            // Opened directly via the top-bar button outside Discord Settings: fill cleanly below the titlebar
+            // Opened directly via the top-bar button: fill cleanly below Discord's titlebar
             const bar = document.querySelector('[class*="bar_"] [class*="trailing_"], [class*="titleBar_"], [class*="typeWindows_"]');
             const barBox = bar ? bar.closest('[class*="bar_"], [class*="titleBar_"], [class*="typeWindows_"]') || bar : null;
             const topPx = barBox ? Math.min(48, Math.max(0, Math.round(barBox.getBoundingClientRect().bottom))) : 0;
@@ -2954,6 +2954,7 @@
     // Append the panel inside Discord's settings content region — it's inside the modal's focus-trap (so our
     // inputs keep focus) and is wide enough not to clip the panel. Falls back to the old settings-view anchor.
     function panelHost() {
+        if (!panelLeft) return document.body || document.documentElement;
         try {
             const content = findContentRegion();
             if (content) return content;
@@ -3274,37 +3275,11 @@
     let sidebarEl = null;
     let sidebarDiag = false;
     function ensureTab() {
-        if (ourTabs.plugins && ourTabs.plugins.isConnected) return;
-        const nav = findNavSections();
-        if (nav) {
-            sidebarEl = nav.container;
-            if (nav.container.querySelector("[data-blxstncord-tab]")) return;
-            ensureStyle();
-            if (placeNavSection(nav)) { if (!tabLogged) { tabLogged = true; log("settings section added (found via nav-sections)"); } }
-            else if (!sidebarDiag) { sidebarDiag = true; log("diag: settings nav found but no section/item template (sections=" + nav.sections.length + ")"); }
-            return;
+        // beecord now opens from the plug-in icon next to Inbox instead of Discord Settings
+        if (sidebarEl) sidebarEl = null;
+        if (document.querySelector("[data-blxstncord-sec], [data-blxstncord-tab]")) {
+            document.querySelectorAll("[data-blxstncord-sec], [data-blxstncord-tab]").forEach(e => e.remove());
         }
-        const found = findByRole() || findByListItemId() || findByLogout();
-        if (!found) {
-            sidebarEl = null;
-            if (panel && panelLeft > 0) closePanel();
-            return;
-        }
-        sidebarEl = found.container;
-        if (found.container.querySelector("[data-blxstncord-tab]")) return;
-        ensureStyle();
-        document.querySelectorAll("[data-blxstncord-sec]").forEach(e => e.remove());
-        const parent = found.anchor.parentElement;
-        const ref = found.anchor.nextSibling;
-        ourTabs.plugins = makeTab(found.template, "plugins", "Plugins", ICON_PLUGINS);
-        ourTabs.themes = makeTab(found.template, "themes", "Themes", ICON_THEMES);
-        ourTabs.logs = makeTab(found.template, "logs", "Logs", ICON_LOGS);
-        ourTabs.credits = makeTab(found.template, "credits", "Credits", ICON_CREDITS);
-        for (const v of ["plugins", "themes", "logs", "credits"]) tabOrigClass[v] = ourTabs[v].className;
-        for (const el of [makeSeparator(found.container), makeHeader(found.container, "beecord"), ourTabs.plugins, ourTabs.themes, ourTabs.logs, ourTabs.credits]) {
-            parent.insertBefore(el, ref);
-        }
-        if (!tabLogged) { tabLogged = true; log("settings section added (found via " + found.mode + ")"); }
     }
 
     // ---------- entry points ----------
@@ -3351,10 +3326,8 @@
             e.preventDefault();
             e.stopPropagation();
             if (panel && panel.isConnected && panelView === "plugins") { closePanel(); return; }
-            const sb = findSettingsSidebar();
-            const edge = sb ? (sb.container.closest('[class*="sidebar"]') || sb.container).getBoundingClientRect().right : 0;
             animateNext = true;
-            openPanel(Math.round(edge), "plugins");
+            openPanel(0, "plugins");
         });
         host.insertBefore(b, anchor);
     }
@@ -3427,7 +3400,7 @@
                 if (SAFE_MODE) toast(SAFE_MODE === "crash" ? "beecord safe mode: Discord didn't start properly 3 times, so plugins and themes are off. Settings > beecord > Status"
                     : "beecord safe mode: plugins and themes are off. Settings > beecord > Status", "#e8c478", 9000);
                 else {
-                    toast("beecord loaded: " + plugins.size + " plugins. Discord Settings > beecord");
+                    toast("beecord loaded: " + plugins.size + " plugins. Click the plug-in icon next to Inbox");
                     // the start counts as good once the plugins ran for 20 s without freezing Discord
                     setTimeout(() => log("cmd:boot-ok"), 20000);
                 }
