@@ -622,7 +622,7 @@
                 min-height: var(--bdf-ul-min-h, 0px) !important;
             }
             ul.bdf-managed-ul > li:has(a[href*="/channels/@me/"]),
-            ul.bdf-managed-ul > div[style*="height"]:empty,
+            ul.bdf-managed-ul > div[style*="height"]:not(:has(h2, a, button)),
             ul.bdf-managed-ul > li[style*="height"]:empty {
                 display: none !important;
             }
@@ -1350,7 +1350,7 @@
 
             itemEl.innerHTML = `
                 <div class="bdf-dm-avatar-wrap">
-                    <img src="${esc(info.avatar)}" class="bdf-dm-avatar" loading="lazy" onerror="this.src='https://cdn.discordapp.com/embed/avatars/0.png'">
+                    <img src="${esc(info.avatar)}" class="bdf-dm-avatar" draggable="false" loading="lazy" onerror="this.src='https://cdn.discordapp.com/embed/avatars/0.png'">
                     ${statusHtml}
                 </div>
                 <div class="bdf-dm-main">
@@ -1416,228 +1416,227 @@
         // ---------- Reconcile Folders + Full Unfiled DM List (Virtualizer-safe) ----------
         function reconcileFolders() {
             if (!running) return;
+            try {
+                const ul = getDMListUl();
+                if (!ul || !ul.parentElement) return;
 
-            const ul = getDMListUl();
-            if (!ul) return;
+                const host = ul.parentElement;
 
-            const scroller = ul.closest('[class*="scroller_"]') || ul.parentElement;
-            if (!scroller) return;
+                resolveStores();
+                extractChannelsFromFiber(ul);
 
-            resolveStores();
-            extractChannelsFromFiber(ul);
-
-            if (!state.folders || state.folders.length === 0) {
-                const reloaded = loadState();
-                if (reloaded.folders && reloaded.folders.length > 0) {
-                    state = reloaded;
+                if (!state.folders || state.folders.length === 0) {
+                    const reloaded = loadState();
+                    if (reloaded.folders && reloaded.folders.length > 0) {
+                        state = reloaded;
+                    }
                 }
-            }
 
-            const visibleFolders = (state.folders || []).filter(f => f.channelIds && f.channelIds.length > 0);
-            let rootContainer = scroller.querySelector("#bdf-folders-container") || document.getElementById("bdf-folders-container");
+                const visibleFolders = (state.folders || []).filter(f => f.channelIds && f.channelIds.length > 0);
+                let rootContainer = host.querySelector("#bdf-folders-container") || document.getElementById("bdf-folders-container");
 
-            // If there are zero folders, hand full control back to native Discord
-            if (visibleFolders.length === 0) {
-                ul.classList.remove("bdf-managed-ul");
-                ul.style.removeProperty("--bdf-ul-min-h");
-                lastRenderSig = "";
-                if (rootContainer) rootContainer.remove();
-                attachDragListeners(scroller);
-                return;
-            }
-
-            // Manage Discord's virtualizer ul so Friends & Direct Messages don't jump when scrolled off-screen
-            ul.classList.add("bdf-managed-ul");
-            const headerAnchor = ul.querySelector('[class*="privateChannelsHeaderContainer"]') || ul.querySelector('h2');
-            if (headerAnchor && headerAnchor.isConnected) {
-                let topH = 0;
-                for (const child of ul.children) {
-                    if (child.nodeType !== 1) continue;
-                    if (child.matches('li:has(a[href*="/channels/@me/"])')) continue;
-                    if (child.style && child.style.height && child.children.length === 0) continue;
-                    const cs = getComputedStyle(child);
-                    if (cs.display === "none") continue;
-                    topH += child.offsetHeight + parseFloat(cs.marginTop || 0) + parseFloat(cs.marginBottom || 0);
+                // If there are zero folders, hand full control back to native Discord
+                if (visibleFolders.length === 0) {
+                    ul.classList.remove("bdf-managed-ul");
+                    ul.style.removeProperty("--bdf-ul-min-h");
+                    lastRenderSig = "";
+                    if (rootContainer) rootContainer.remove();
+                    return;
                 }
-                if (topH > 20) {
-                    lastTopHeight = Math.ceil(topH);
+
+                // Manage Discord's virtualizer ul so Friends & Direct Messages don't jump when scrolled off-screen
+                ul.classList.add("bdf-managed-ul");
+                const headerAnchor = ul.querySelector('[class*="privateChannelsHeaderContainer"]') || ul.querySelector('h2');
+                if (headerAnchor && headerAnchor.isConnected) {
+                    let topH = 0;
+                    for (const child of ul.children) {
+                        if (child.nodeType !== 1) continue;
+                        if (child.matches('li:has(a[href*="/channels/@me/"])')) continue;
+                        if (child.style && child.style.height && !child.querySelector("h2, a, button")) continue;
+                        const cs = getComputedStyle(child);
+                        if (cs.display === "none") continue;
+                        topH += child.offsetHeight + parseFloat(cs.marginTop || 0) + parseFloat(cs.marginBottom || 0);
+                    }
+                    if (topH > 20) {
+                        lastTopHeight = Math.ceil(topH);
+                        ul.style.setProperty("--bdf-ul-min-h", lastTopHeight + "px");
+                    }
+                } else if (lastTopHeight > 0) {
                     ul.style.setProperty("--bdf-ul-min-h", lastTopHeight + "px");
                 }
-            } else if (lastTopHeight > 0) {
-                ul.style.setProperty("--bdf-ul-min-h", lastTopHeight + "px");
-            }
 
-            if (!rootContainer) {
-                rootContainer = document.createElement("div");
-                rootContainer.id = "bdf-folders-container";
-                rootContainer.className = "bdf-folders-root";
-                lastRenderSig = "";
-            }
-
-            // Anchor directly after ul inside scroller (outside React's ListThin reconciliation!)
-            if (rootContainer.parentElement !== scroller || ul.nextElementSibling !== rootContainer) {
-                scroller.insertBefore(rootContainer, ul.nextSibling);
-            }
-
-            const pathMatch = (window.location.pathname || "").match(/\/channels\/@me\/(\d+)/);
-            const activeChId = (stores.selected && stores.selected.getChannelId && stores.selected.getChannelId()) || (pathMatch && pathMatch[1]) || "";
-
-            const folderedSet = new Set();
-            visibleFolders.forEach(f => f.channelIds.forEach(id => folderedSet.add(String(id))));
-            const allDMIds = getAllDMChannelIds(ul);
-            const unfiledIds = allDMIds.filter(id => !folderedSet.has(id));
-
-            // Build deterministic render signature so scrolling / idle ticks never flash or destroy loaded avatars
-            const sigParts = [];
-            for (const f of visibleFolders) {
-                const memParts = f.channelIds.map(id => {
-                    const info = getChannelInfo(id);
-                    return `${id}:${info.name}:${info.avatar}:${info.status}:${info.isMobile ? 1 : 0}:${info.unreadCount}:${info.hasUnread ? 1 : 0}:${info.subtext}`;
-                });
-                sigParts.push(`F|${f.id}|${f.name}|${f.color}|${f.collapsed ? 1 : 0}|${memParts.join(",")}`);
-            }
-            for (const id of unfiledIds) {
-                const info = getChannelInfo(id);
-                sigParts.push(`U|${id}:${info.name}:${info.avatar}:${info.status}:${info.isMobile ? 1 : 0}:${info.unreadCount}:${info.hasUnread ? 1 : 0}:${info.isPinned ? 1 : 0}:${info.subtext}`);
-            }
-            const nextSig = sigParts.join(";");
-
-            if (nextSig === lastRenderSig && rootContainer.children.length > 0) {
-                // Fast path: only sync selection highlight without rebuilding DOM / reloading images
-                rootContainer.querySelectorAll(".bdf-dm-item").forEach(el => {
-                    const id = el.getAttribute("data-channel-id");
-                    el.classList.toggle("bdf-selected", !!activeChId && id === String(activeChId));
-                });
-                attachDragListeners(scroller);
-                return;
-            }
-            lastRenderSig = nextSig;
-
-            function moveFolder(folderId, delta) {
-                const visIdx = visibleFolders.findIndex(f => f.id === folderId);
-                const targetVisIdx = visIdx + delta;
-                if (visIdx === -1 || targetVisIdx < 0 || targetVisIdx >= visibleFolders.length) return;
-                const aIdx = state.folders.indexOf(visibleFolders[visIdx]);
-                const bIdx = state.folders.indexOf(visibleFolders[targetVisIdx]);
-                if (aIdx === -1 || bIdx === -1) return;
-                const tmp = state.folders[aIdx];
-                state.folders[aIdx] = state.folders[bIdx];
-                state.folders[bIdx] = tmp;
-                saveState();
-                reconcileFolders();
-            }
-
-            const frag = document.createDocumentFragment();
-
-            for (let vIdx = 0; vIdx < visibleFolders.length; vIdx++) {
-                const folder = visibleFolders[vIdx];
-                const isFirst = vIdx === 0;
-                const isLast = vIdx === visibleFolders.length - 1;
-
-                const block = document.createElement("div");
-                block.className = "bdf-folder-block";
-                block.setAttribute("data-folder-id", folder.id);
-                block.style.setProperty("--bdf-folder-color", folder.color);
-
-                const header = document.createElement("div");
-                header.className = "bdf-folder-header" + (folder.collapsed ? " bdf-collapsed" : "");
-                header.setAttribute("data-folder-id", folder.id);
-
-                const itemsContainer = document.createElement("div");
-                itemsContainer.className = "bdf-folder-items";
-
-                let hasUnread = false;
-                for (const chId of folder.channelIds) {
-                    const rendered = createDMItemEl(chId, ul, folder, activeChId);
-                    if (rendered.isUnread) {
-                        hasUnread = true;
-                    } else {
-                        const nativeA = ul.querySelector(`a[href*="/channels/@me/${chId}"]`);
-                        const nativeLi = nativeA && (nativeA.closest("li") || nativeA.parentElement);
-                        if (nativeLi && nativeLi.querySelector('[class*="badge_"], [class*="numberBadge_"], [class*="unread_"]')) {
-                            hasUnread = true;
-                        }
-                    }
-                    itemsContainer.appendChild(rendered.el);
+                if (!rootContainer) {
+                    rootContainer = document.createElement("div");
+                    rootContainer.id = "bdf-folders-container";
+                    rootContainer.className = "bdf-folders-root";
+                    lastRenderSig = "";
                 }
 
-                header.innerHTML = `
-                    <div class="bdf-left">
-                        <span class="bdf-chevron">${ICONS.chevron}</span>
-                        <span class="bdf-icon-wrap">${ICONS.folder(folder.color)}</span>
-                        <span class="bdf-name" title="${esc(folder.name)}">${esc(folder.name)}</span>
-                        <span class="bdf-badge">${folder.channelIds.length}</span>
-                        ${hasUnread && folder.collapsed ? `<span class="bdf-unread-dot" title="New message in folder!"></span>` : ``}
-                    </div>
-                    <div class="bdf-actions">
-                        <button type="button" class="bdf-btn-action bdf-action-up" title="Move folder up"${isFirst ? " disabled" : ""}>
-                            ${ICONS.arrowUp}
-                        </button>
-                        <button type="button" class="bdf-btn-action bdf-action-down" title="Move folder down"${isLast ? " disabled" : ""}>
-                            ${ICONS.arrowDown}
-                        </button>
-                        <button type="button" class="bdf-btn-action bdf-action-edit" title="Edit folder (name / color)">
-                            ${ICONS.settings}
-                        </button>
-                        <button type="button" class="bdf-btn-action bdf-action-ungroup" title="Ungroup folder">
-                            ${ICONS.trash}
-                        </button>
-                    </div>
-                `;
+                // Anchor directly after ul inside ul.parentElement (outside React's ListThin reconciliation!)
+                if (rootContainer.parentElement !== host || ul.nextElementSibling !== rootContainer) {
+                    host.insertBefore(rootContainer, ul.nextSibling);
+                }
 
-                header.addEventListener("click", (e) => {
-                    if (justDragged) return;
-                    if (e.target.closest(".bdf-actions")) return;
-                    folder.collapsed = !folder.collapsed;
+                const pathMatch = (window.location.pathname || "").match(/\/channels\/@me\/(\d+)/);
+                const activeChId = (stores.selected && stores.selected.getChannelId && stores.selected.getChannelId()) || (pathMatch && pathMatch[1]) || "";
+
+                const folderedSet = new Set();
+                visibleFolders.forEach(f => f.channelIds.forEach(id => folderedSet.add(String(id))));
+                const allDMIds = getAllDMChannelIds(ul);
+                const unfiledIds = allDMIds.filter(id => !folderedSet.has(id));
+
+                // Build deterministic render signature so scrolling / idle ticks never flash or destroy loaded avatars
+                const sigParts = [];
+                for (const f of visibleFolders) {
+                    const memParts = f.channelIds.map(id => {
+                        const info = getChannelInfo(id);
+                        return `${id}:${info.name}:${info.avatar}:${info.status}:${info.isMobile ? 1 : 0}:${info.unreadCount}:${info.hasUnread ? 1 : 0}:${info.subtext}`;
+                    });
+                    sigParts.push(`F|${f.id}|${f.name}|${f.color}|${f.collapsed ? 1 : 0}|${memParts.join(",")}`);
+                }
+                for (const id of unfiledIds) {
+                    const info = getChannelInfo(id);
+                    sigParts.push(`U|${id}:${info.name}:${info.avatar}:${info.status}:${info.isMobile ? 1 : 0}:${info.unreadCount}:${info.hasUnread ? 1 : 0}:${info.isPinned ? 1 : 0}:${info.subtext}`);
+                }
+                const nextSig = sigParts.join(";");
+
+                if (nextSig === lastRenderSig && rootContainer.children.length > 0) {
+                    // Fast path: only sync selection highlight without rebuilding DOM / reloading images
+                    rootContainer.querySelectorAll(".bdf-dm-item").forEach(el => {
+                        const id = el.getAttribute("data-channel-id");
+                        el.classList.toggle("bdf-selected", !!activeChId && id === String(activeChId));
+                    });
+                    return;
+                }
+                lastRenderSig = nextSig;
+
+                function moveFolder(folderId, delta) {
+                    const visIdx = visibleFolders.findIndex(f => f.id === folderId);
+                    const targetVisIdx = visIdx + delta;
+                    if (visIdx === -1 || targetVisIdx < 0 || targetVisIdx >= visibleFolders.length) return;
+                    const aIdx = state.folders.indexOf(visibleFolders[visIdx]);
+                    const bIdx = state.folders.indexOf(visibleFolders[targetVisIdx]);
+                    if (aIdx === -1 || bIdx === -1) return;
+                    const tmp = state.folders[aIdx];
+                    state.folders[aIdx] = state.folders[bIdx];
+                    state.folders[bIdx] = tmp;
                     saveState();
                     reconcileFolders();
-                });
-
-                header.addEventListener("contextmenu", (e) => {
-                    e.preventDefault();
-                    showFolderModal(folder, false);
-                });
-
-                header.addEventListener("dblclick", (e) => {
-                    e.preventDefault();
-                    showFolderModal(folder, false);
-                });
-
-                const upBtn = header.querySelector(".bdf-action-up");
-                if (upBtn) upBtn.addEventListener("click", (e) => { e.stopPropagation(); moveFolder(folder.id, -1); });
-                const downBtn = header.querySelector(".bdf-action-down");
-                if (downBtn) downBtn.addEventListener("click", (e) => { e.stopPropagation(); moveFolder(folder.id, 1); });
-                const editBtn = header.querySelector(".bdf-action-edit");
-                if (editBtn) editBtn.addEventListener("click", (e) => { e.stopPropagation(); showFolderModal(folder, false); });
-                const ungroupBtn = header.querySelector(".bdf-action-ungroup");
-                if (ungroupBtn) {
-                    ungroupBtn.addEventListener("click", (e) => {
-                        e.stopPropagation();
-                        const idx = state.folders.findIndex(f => f.id === folder.id);
-                        if (idx !== -1) {
-                            state.folders.splice(idx, 1);
-                            saveState();
-                            reconcileFolders();
-                        }
-                    });
                 }
 
-                block.appendChild(header);
-                block.appendChild(itemsContainer);
-                frag.appendChild(block);
-            }
+                const frag = document.createDocumentFragment();
 
-            // Render ALL unfiled DMs below folders so no profiles are lost behind Discord's virtualizer
-            const unfiledContainer = document.createElement("div");
-            unfiledContainer.id = "bdf-unfiled-section";
-            unfiledContainer.className = "bdf-unfiled-list";
-            for (const chId of unfiledIds) {
-                unfiledContainer.appendChild(createDMItemEl(chId, ul, null, activeChId).el);
-            }
-            frag.appendChild(unfiledContainer);
+                for (let vIdx = 0; vIdx < visibleFolders.length; vIdx++) {
+                    const folder = visibleFolders[vIdx];
+                    const isFirst = vIdx === 0;
+                    const isLast = vIdx === visibleFolders.length - 1;
 
-            rootContainer.replaceChildren(frag);
-            attachDragListeners(scroller);
+                    const block = document.createElement("div");
+                    block.className = "bdf-folder-block";
+                    block.setAttribute("data-folder-id", folder.id);
+                    block.style.setProperty("--bdf-folder-color", folder.color);
+
+                    const header = document.createElement("div");
+                    header.className = "bdf-folder-header" + (folder.collapsed ? " bdf-collapsed" : "");
+                    header.setAttribute("data-folder-id", folder.id);
+
+                    const itemsContainer = document.createElement("div");
+                    itemsContainer.className = "bdf-folder-items";
+
+                    let hasUnread = false;
+                    for (const chId of folder.channelIds) {
+                        const rendered = createDMItemEl(chId, ul, folder, activeChId);
+                        if (rendered.isUnread) {
+                            hasUnread = true;
+                        } else {
+                            const nativeA = ul.querySelector(`a[href*="/channels/@me/${chId}"]`);
+                            const nativeLi = nativeA && (nativeA.closest("li") || nativeA.parentElement);
+                            if (nativeLi && nativeLi.querySelector('[class*="badge_"], [class*="numberBadge_"], [class*="unread_"]')) {
+                                hasUnread = true;
+                            }
+                        }
+                        itemsContainer.appendChild(rendered.el);
+                    }
+
+                    header.innerHTML = `
+                        <div class="bdf-left">
+                            <span class="bdf-chevron">${ICONS.chevron}</span>
+                            <span class="bdf-icon-wrap">${ICONS.folder(folder.color)}</span>
+                            <span class="bdf-name" title="${esc(folder.name)}">${esc(folder.name)}</span>
+                            <span class="bdf-badge">${folder.channelIds.length}</span>
+                            ${hasUnread && folder.collapsed ? `<span class="bdf-unread-dot" title="New message in folder!"></span>` : ``}
+                        </div>
+                        <div class="bdf-actions">
+                            <button type="button" class="bdf-btn-action bdf-action-up" title="Move folder up"${isFirst ? " disabled" : ""}>
+                                ${ICONS.arrowUp}
+                            </button>
+                            <button type="button" class="bdf-btn-action bdf-action-down" title="Move folder down"${isLast ? " disabled" : ""}>
+                                ${ICONS.arrowDown}
+                            </button>
+                            <button type="button" class="bdf-btn-action bdf-action-edit" title="Edit folder (name / color)">
+                                ${ICONS.settings}
+                            </button>
+                            <button type="button" class="bdf-btn-action bdf-action-ungroup" title="Ungroup folder">
+                                ${ICONS.trash}
+                            </button>
+                        </div>
+                    `;
+
+                    header.addEventListener("click", (e) => {
+                        if (justDragged) return;
+                        if (e.target.closest(".bdf-actions")) return;
+                        folder.collapsed = !folder.collapsed;
+                        saveState();
+                        reconcileFolders();
+                    });
+
+                    header.addEventListener("contextmenu", (e) => {
+                        e.preventDefault();
+                        showFolderModal(folder, false);
+                    });
+
+                    header.addEventListener("dblclick", (e) => {
+                        e.preventDefault();
+                        showFolderModal(folder, false);
+                    });
+
+                    const upBtn = header.querySelector(".bdf-action-up");
+                    if (upBtn) upBtn.addEventListener("click", (e) => { e.stopPropagation(); moveFolder(folder.id, -1); });
+                    const downBtn = header.querySelector(".bdf-action-down");
+                    if (downBtn) downBtn.addEventListener("click", (e) => { e.stopPropagation(); moveFolder(folder.id, 1); });
+                    const editBtn = header.querySelector(".bdf-action-edit");
+                    if (editBtn) editBtn.addEventListener("click", (e) => { e.stopPropagation(); showFolderModal(folder, false); });
+                    const ungroupBtn = header.querySelector(".bdf-action-ungroup");
+                    if (ungroupBtn) {
+                        ungroupBtn.addEventListener("click", (e) => {
+                            e.stopPropagation();
+                            const idx = state.folders.findIndex(f => f.id === folder.id);
+                            if (idx !== -1) {
+                                state.folders.splice(idx, 1);
+                                saveState();
+                                reconcileFolders();
+                            }
+                        });
+                    }
+
+                    block.appendChild(header);
+                    block.appendChild(itemsContainer);
+                    frag.appendChild(block);
+                }
+
+                // Render ALL unfiled DMs below folders so no profiles are lost behind Discord's virtualizer
+                const unfiledContainer = document.createElement("div");
+                unfiledContainer.id = "bdf-unfiled-section";
+                unfiledContainer.className = "bdf-unfiled-list";
+                for (const chId of unfiledIds) {
+                    unfiledContainer.appendChild(createDMItemEl(chId, ul, null, activeChId).el);
+                }
+                frag.appendChild(unfiledContainer);
+
+                rootContainer.replaceChildren(frag);
+            } catch (err) {
+                api.log("reconcile error:", err && err.message ? err.message : String(err));
+            }
         }
 
         function scheduleReconcile() {
@@ -1672,12 +1671,18 @@
             currentDropAction = null;
         }
 
+        function findDMItemElement(el) {
+            if (!el || !el.closest) return null;
+            return el.closest('.bdf-dm-item, li:has(a[href*="/channels/@me/"]), [role="listitem"]:has(a[href*="/channels/@me/"])');
+        }
+
         function getDMChannelIdFromElement(el) {
             if (!el) return null;
-            if (el.getAttribute("data-channel-id")) return el.getAttribute("data-channel-id");
-            const li = el.closest('li') || el.closest('.bdf-dm-item');
+            if (el.getAttribute && el.getAttribute("data-channel-id")) return el.getAttribute("data-channel-id");
+            const li = findDMItemElement(el) || (el.closest && el.closest('a[href*="/channels/@me/"]'));
             if (!li) return null;
-            if (li.getAttribute("data-channel-id")) return li.getAttribute("data-channel-id");
+            if (li.getAttribute && li.getAttribute("data-channel-id")) return li.getAttribute("data-channel-id");
+            if (li.tagName === "A") return getChannelIdFromHref(li.getAttribute("href"));
             const a = li.querySelector('a[href*="/channels/@me/"]');
             return getChannelIdFromHref(a ? a.getAttribute("href") : null);
         }
@@ -1688,280 +1693,309 @@
             return (nameEl ? nameEl.innerText || nameEl.textContent : "Direct Message").trim().split("\n")[0] || "Direct Message";
         }
 
-        function attachDragListeners(scroller) {
-            if (!scroller || scroller.__bdf_drag_init) return;
-            scroller.__bdf_drag_init = true;
+        const onDragStart = (e) => {
+            if (!running) return;
+            const t = e.target;
+            if (dragState || (t && t.closest && t.closest('#bdf-folders-container, nav[class*="privateChannels_"], nav[aria-label*="Private Channels"], nav[aria-label*="Bezpośrednie"]'))) {
+                e.preventDefault();
+            }
+        };
 
-            // Prevent native link dragging
-            scroller.addEventListener("dragstart", (e) => e.preventDefault());
+        const onDragMouseDown = (e) => {
+            if (!running || e.button !== 0) return; // Left click only
+            const t = e.target;
+            if (!t || !t.closest) return;
+            if (t.closest("button") || t.closest(".bdf-actions")) return;
+            if (!t.closest('#bdf-folders-container, nav[class*="privateChannels_"], nav[aria-label*="Private Channels"], nav[aria-label*="Bezpośrednie"]')) return;
 
-            // Pointer mousedown to start drag (Supports DMs in folders, unfiled DMs, and Folder Headers)
-            scroller.addEventListener("mousedown", (e) => {
-                if (e.button !== 0) return; // Left click only
-                if (e.target.closest("button") || e.target.closest(".bdf-actions")) return;
-
-                // 1. Dragging a FOLDER HEADER to reorder folders
-                const folderHeader = e.target.closest(".bdf-folder-header");
-                if (folderHeader) {
-                    const fId = folderHeader.getAttribute("data-folder-id");
-                    const folder = findFolderById(fId);
-                    if (folder) {
-                        dragState = {
-                            type: "folder",
-                            folderId: fId,
-                            folder: folder,
-                            sourceEl: folderHeader,
-                            startX: e.clientX,
-                            startY: e.clientY,
-                            isDragging: false
-                        };
-                        return;
-                    }
-                }
-
-                // 2. Dragging a DM ITEM
-                const itemLi = e.target.closest('li:has(a[href*="/channels/@me/"]), .bdf-dm-item');
-                if (!itemLi) return;
-
-                const channelId = getDMChannelIdFromElement(itemLi);
-                if (!channelId) return;
-
-                const channelInfo = getChannelInfo(channelId);
-                const title = channelInfo.name || getDMTitle(itemLi);
-                const avatar = channelInfo.avatar;
-
-                dragState = {
-                    type: "dm",
-                    channelId: String(channelId),
-                    title: title,
-                    avatar: avatar,
-                    sourceLi: itemLi,
-                    startX: e.clientX,
-                    startY: e.clientY,
-                    isDragging: false
-                };
-            });
-        }
-
-        const onDragMouseMove = (e) => {
-            if (!dragState) return;
-
-            if (!dragState.isDragging) {
-                const dist = Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY);
-                if (dist > 5) {
-                    dragState.isDragging = true;
-                    justDragged = true;
-
-                    ghostEl = document.createElement("div");
-                    ghostEl.className = "bdf-drag-ghost";
-
-                    if (dragState.type === "folder") {
-                        ghostEl.innerHTML = `
-                            ${ICONS.folder(dragState.folder.color)}
-                            <span>${esc(dragState.folder.name)}</span>
-                        `;
-                    } else {
-                        ghostEl.innerHTML = `
-                            <img src="${esc(dragState.avatar)}" onerror="this.src='https://cdn.discordapp.com/embed/avatars/0.png'">
-                            <span>${esc(dragState.title)}</span>
-                        `;
-                    }
-                    document.body.appendChild(ghostEl);
-
-                    insertLineEl = document.createElement("div");
-                    insertLineEl.className = "bdf-insert-indicator";
-                    insertLineEl.style.display = "none";
-                    document.body.appendChild(insertLineEl);
-                } else {
+            // 1. Dragging a FOLDER HEADER to reorder folders
+            const folderHeader = t.closest(".bdf-folder-header");
+            if (folderHeader) {
+                const fId = folderHeader.getAttribute("data-folder-id");
+                const folder = findFolderById(fId);
+                if (folder) {
+                    dragState = {
+                        type: "folder",
+                        folderId: fId,
+                        folder: folder,
+                        sourceEl: folderHeader,
+                        startX: e.clientX,
+                        startY: e.clientY,
+                        isDragging: false
+                    };
                     return;
                 }
             }
 
-            if (ghostEl) {
-                ghostEl.style.left = e.clientX + "px";
-                ghostEl.style.top = e.clientY + "px";
-            }
+            // 2. Dragging a DM ITEM (either inside a folder, inside #bdf-unfiled-section, or native <li>)
+            const itemLi = findDMItemElement(t) || t.closest('a[href*="/channels/@me/"]');
+            if (!itemLi) return;
 
-            const elementsUnder = document.elementsFromPoint(e.clientX, e.clientY);
-            let hitTarget = null;
-            let hitAction = null;
+            const channelId = getDMChannelIdFromElement(itemLi);
+            if (!channelId || !/^\d+$/.test(String(channelId))) return;
 
-            // A. DRAGGING A FOLDER (Reordering folders)
-            if (dragState.type === "folder") {
-                for (const el of elementsUnder) {
-                    if (el === ghostEl || el === insertLineEl) continue;
+            const channelInfo = getChannelInfo(channelId);
+            const title = channelInfo.name || getDMTitle(itemLi);
+            const avatar = channelInfo.avatar;
 
-                    const targetHeader = el.closest(".bdf-folder-header");
-                    if (targetHeader && targetHeader.getAttribute("data-folder-id") !== dragState.folderId) {
-                        hitTarget = targetHeader;
-                        const rect = targetHeader.getBoundingClientRect();
-                        hitAction = (e.clientY < rect.top + rect.height / 2) ? "REORDER_FOLDER_BEFORE" : "REORDER_FOLDER_AFTER";
-                        break;
+            dragState = {
+                type: "dm",
+                channelId: String(channelId),
+                title: title,
+                avatar: avatar,
+                sourceLi: itemLi,
+                startX: e.clientX,
+                startY: e.clientY,
+                isDragging: false
+            };
+        };
+
+        const onDragMouseMove = (e) => {
+            if (!dragState) return;
+            try {
+                if (!dragState.isDragging) {
+                    const dist = Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY);
+                    if (dist > 5) {
+                        dragState.isDragging = true;
+                        justDragged = true;
+
+                        ghostEl = document.createElement("div");
+                        ghostEl.className = "bdf-drag-ghost";
+
+                        if (dragState.type === "folder") {
+                            ghostEl.innerHTML = `
+                                ${ICONS.folder(dragState.folder.color)}
+                                <span>${esc(dragState.folder.name)}</span>
+                            `;
+                        } else {
+                            ghostEl.innerHTML = `
+                                <img src="${esc(dragState.avatar)}" draggable="false" onerror="this.src='https://cdn.discordapp.com/embed/avatars/0.png'">
+                                <span>${esc(dragState.title)}</span>
+                            `;
+                        }
+                        document.body.appendChild(ghostEl);
+
+                        insertLineEl = document.createElement("div");
+                        insertLineEl.className = "bdf-insert-indicator";
+                        insertLineEl.style.display = "none";
+                        document.body.appendChild(insertLineEl);
+                    } else {
+                        return;
                     }
                 }
-            }
-            // B. DRAGGING A DM ITEM
-            else if (dragState.type === "dm") {
-                for (const el of elementsUnder) {
-                    if (el === ghostEl || el === insertLineEl) continue;
 
-                    const folderHeader = el.closest(".bdf-folder-header");
-                    if (folderHeader) {
-                        const fId = folderHeader.getAttribute("data-folder-id");
-                        const folder = findFolderById(fId);
-                        if (folder && !folder.channelIds.includes(dragState.channelId)) {
-                            hitTarget = folderHeader;
-                            hitAction = "ADD_TO_FOLDER";
+                if (ghostEl) {
+                    ghostEl.style.left = e.clientX + "px";
+                    ghostEl.style.top = e.clientY + "px";
+                }
+
+                const elementsUnder = document.elementsFromPoint(e.clientX, e.clientY);
+                let hitTarget = null;
+                let hitAction = null;
+
+                // A. DRAGGING A FOLDER (Reordering folders)
+                if (dragState.type === "folder") {
+                    for (const el of elementsUnder) {
+                        if (el === ghostEl || el === insertLineEl) continue;
+
+                        const targetHeader = el.closest(".bdf-folder-header");
+                        if (targetHeader && targetHeader.getAttribute("data-folder-id") !== dragState.folderId) {
+                            hitTarget = targetHeader;
+                            const rect = targetHeader.getBoundingClientRect();
+                            hitAction = (e.clientY < rect.top + rect.height / 2) ? "REORDER_FOLDER_BEFORE" : "REORDER_FOLDER_AFTER";
                             break;
                         }
                     }
+                }
+                // B. DRAGGING A DM ITEM
+                else if (dragState.type === "dm") {
+                    for (const el of elementsUnder) {
+                        if (el === ghostEl || el === insertLineEl) continue;
 
-                    const dmItem = el.closest('li:has(a[href*="/channels/@me/"]), .bdf-dm-item');
-                    if (dmItem && dmItem !== dragState.sourceLi) {
-                        const targetChId = getDMChannelIdFromElement(dmItem);
-                        if (targetChId && targetChId !== dragState.channelId) {
-                            const sourceFolder = findFolderOfChannel(dragState.channelId);
-                            const targetFolder = findFolderOfChannel(targetChId);
-
-                            if (targetFolder && sourceFolder && targetFolder.id === sourceFolder.id) {
-                                hitTarget = dmItem;
-                                const rect = dmItem.getBoundingClientRect();
-                                hitAction = (e.clientY < rect.top + rect.height / 2) ? "INSERT_BEFORE" : "INSERT_AFTER";
-                            } else if (targetFolder) {
-                                hitTarget = targetFolder;
-                                hitAction = "ADD_TO_FOLDER_VIA_ITEM";
-                            } else {
-                                hitTarget = dmItem;
-                                hitAction = "CREATE_FOLDER";
+                        const folderHeader = el.closest(".bdf-folder-header");
+                        if (folderHeader) {
+                            const fId = folderHeader.getAttribute("data-folder-id");
+                            const folder = findFolderById(fId);
+                            if (folder && !folder.channelIds.includes(dragState.channelId)) {
+                                hitTarget = folderHeader;
+                                hitAction = "ADD_TO_FOLDER";
+                                break;
                             }
-                            break;
+                            if (folder) break; // Hovering own folder header: do not fall through to MOVE_OUT
                         }
-                    }
 
-                    const unfiledZone = el.closest('#bdf-unfiled-section, nav[class*="privateChannels_"], nav[aria-label*="Private Channels"], nav[aria-label*="Bezpośrednie"]');
-                    if (unfiledZone) {
-                        const sourceFolder = findFolderOfChannel(dragState.channelId);
-                        if (sourceFolder) {
-                            hitTarget = unfiledZone;
-                            hitAction = "MOVE_OUT";
+                        const dmItem = findDMItemElement(el);
+                        if (dmItem && dmItem !== dragState.sourceLi) {
+                            const targetChId = getDMChannelIdFromElement(dmItem);
+                            if (targetChId && targetChId !== dragState.channelId) {
+                                const sourceFolder = findFolderOfChannel(dragState.channelId);
+                                const targetFolder = findFolderOfChannel(targetChId);
+
+                                if (targetFolder && sourceFolder && targetFolder.id === sourceFolder.id) {
+                                    hitTarget = dmItem;
+                                    const rect = dmItem.getBoundingClientRect();
+                                    hitAction = (e.clientY < rect.top + rect.height / 2) ? "INSERT_BEFORE" : "INSERT_AFTER";
+                                } else if (targetFolder) {
+                                    hitTarget = targetFolder;
+                                    hitAction = "ADD_TO_FOLDER_VIA_ITEM";
+                                } else {
+                                    hitTarget = dmItem;
+                                    hitAction = "CREATE_FOLDER";
+                                }
+                                break;
+                            }
+                        }
+
+                        if (!el.closest(".bdf-folder-block")) {
+                            const unfiledZone = el.closest('#bdf-unfiled-section, ul[class*="content_"]');
+                            if (unfiledZone) {
+                                const sourceFolder = findFolderOfChannel(dragState.channelId);
+                                if (sourceFolder) {
+                                    hitTarget = unfiledZone;
+                                    hitAction = "MOVE_OUT";
+                                    break;
+                                }
+                            }
                         }
                     }
                 }
-            }
 
-            if (currentDropTarget !== hitTarget || currentDropAction !== hitAction) {
-                removeDropVisuals();
-                currentDropTarget = hitTarget;
-                currentDropAction = hitAction;
+                if (currentDropTarget !== hitTarget || currentDropAction !== hitAction) {
+                    removeDropVisuals();
+                    currentDropTarget = hitTarget;
+                    currentDropAction = hitAction;
 
-                if (hitAction === "CREATE_FOLDER" && hitTarget) {
-                    hitTarget.classList.add("bdf-drop-combine");
-                    hitTarget.setAttribute("data-bdf-drop-label", "+ New Folder");
-                } else if (hitAction === "ADD_TO_FOLDER" && hitTarget) {
-                    hitTarget.classList.add("bdf-drop-hover");
-                } else if (hitAction === "ADD_TO_FOLDER_VIA_ITEM" && hitTarget) {
-                    const fHeader = document.querySelector(`#bdf-folders-container .bdf-folder-header[data-folder-id="${hitTarget.id}"]`);
-                    if (fHeader) fHeader.classList.add("bdf-drop-hover");
-                } else if ((hitAction === "INSERT_BEFORE" || hitAction === "INSERT_AFTER" || hitAction === "REORDER_FOLDER_BEFORE" || hitAction === "REORDER_FOLDER_AFTER") && hitTarget && insertLineEl) {
-                    const rect = hitTarget.getBoundingClientRect();
-                    insertLineEl.style.display = "block";
-                    insertLineEl.style.width = (rect.width - 16) + "px";
-                    insertLineEl.style.left = (rect.left + 8) + "px";
-                    const isBefore = (hitAction === "INSERT_BEFORE" || hitAction === "REORDER_FOLDER_BEFORE");
-                    insertLineEl.style.top = (isBefore ? rect.top - 1 : rect.bottom - 1) + "px";
+                    if (hitAction === "CREATE_FOLDER" && hitTarget) {
+                        hitTarget.classList.add("bdf-drop-combine");
+                        hitTarget.setAttribute("data-bdf-drop-label", "+ New Folder");
+                    } else if (hitAction === "ADD_TO_FOLDER" && hitTarget) {
+                        hitTarget.classList.add("bdf-drop-hover");
+                    } else if (hitAction === "ADD_TO_FOLDER_VIA_ITEM" && hitTarget) {
+                        const fHeader = document.querySelector(`#bdf-folders-container .bdf-folder-header[data-folder-id="${hitTarget.id}"]`);
+                        if (fHeader) fHeader.classList.add("bdf-drop-hover");
+                    } else if ((hitAction === "INSERT_BEFORE" || hitAction === "INSERT_AFTER" || hitAction === "REORDER_FOLDER_BEFORE" || hitAction === "REORDER_FOLDER_AFTER") && hitTarget && insertLineEl) {
+                        const rect = hitTarget.getBoundingClientRect();
+                        insertLineEl.style.display = "block";
+                        insertLineEl.style.width = (rect.width - 16) + "px";
+                        insertLineEl.style.left = (rect.left + 8) + "px";
+                        const isBefore = (hitAction === "INSERT_BEFORE" || hitAction === "REORDER_FOLDER_BEFORE");
+                        insertLineEl.style.top = (isBefore ? rect.top - 1 : rect.bottom - 1) + "px";
+                    }
                 }
+            } catch (err) {
+                api.log("drag move error:", err && err.message ? err.message : String(err));
             }
         };
 
         const onDragMouseUp = () => {
             if (!dragState) return;
+            try {
+                const wasDragging = dragState.isDragging;
+                const dState = dragState;
+                const target = currentDropTarget;
+                const action = currentDropAction;
 
-            const wasDragging = dragState.isDragging;
-            const dState = dragState;
-            const target = currentDropTarget;
-            const action = currentDropAction;
+                removeDropVisuals();
+                dragState = null;
 
-            removeDropVisuals();
-            dragState = null;
+                if (!wasDragging) return;
 
-            if (!wasDragging) return;
+                setTimeout(() => { justDragged = false; }, 150);
 
-            setTimeout(() => { justDragged = false; }, 150);
+                if ((action === "REORDER_FOLDER_BEFORE" || action === "REORDER_FOLDER_AFTER") && target) {
+                    const targetFolderId = target.getAttribute("data-folder-id");
+                    const fromIdx = state.folders.findIndex(f => f.id === dState.folderId);
+                    if (fromIdx !== -1 && targetFolderId) {
+                        const [moved] = state.folders.splice(fromIdx, 1);
+                        let toIdx = state.folders.findIndex(f => f.id === targetFolderId);
+                        if (toIdx !== -1) {
+                            if (action === "REORDER_FOLDER_AFTER") toIdx++;
+                            state.folders.splice(toIdx, 0, moved);
+                            saveState();
+                            reconcileFolders();
+                        }
+                    }
+                    return;
+                }
 
-            if ((action === "REORDER_FOLDER_BEFORE" || action === "REORDER_FOLDER_AFTER") && target) {
-                const targetFolderId = target.getAttribute("data-folder-id");
-                const fromIdx = state.folders.findIndex(f => f.id === dState.folderId);
-                if (fromIdx !== -1 && targetFolderId) {
-                    const [moved] = state.folders.splice(fromIdx, 1);
-                    let toIdx = state.folders.findIndex(f => f.id === targetFolderId);
-                    if (toIdx !== -1) {
-                        if (action === "REORDER_FOLDER_AFTER") toIdx++;
-                        state.folders.splice(toIdx, 0, moved);
+                const draggedChannelId = dState.channelId;
+
+                if (action === "CREATE_FOLDER" && target) {
+                    const targetChId = getDMChannelIdFromElement(target);
+                    if (targetChId && targetChId !== draggedChannelId) {
+                        state.folders.forEach(f => {
+                            f.channelIds = (f.channelIds || []).filter(id => id !== draggedChannelId && id !== targetChId);
+                        });
+                        const newFolder = {
+                            id: "dmf_" + Math.random().toString(36).slice(2, 9),
+                            name: "New Folder",
+                            color: "#9dbfea",
+                            collapsed: false,
+                            channelIds: [draggedChannelId, targetChId]
+                        };
+                        state.folders.unshift(newFolder);
+                        saveState();
+                        reconcileFolders();
+                        showFolderModal(newFolder, true);
+                    }
+                } else if (action === "ADD_TO_FOLDER" && target) {
+                    const fId = target.getAttribute("data-folder-id");
+                    const folder = findFolderById(fId);
+                    if (folder) {
+                        state.folders.forEach(f => {
+                            f.channelIds = (f.channelIds || []).filter(id => id !== draggedChannelId);
+                        });
+                        folder.channelIds.push(draggedChannelId);
                         saveState();
                         reconcileFolders();
                     }
-                }
-                return;
-            }
-
-            const draggedChannelId = dState.channelId;
-
-            if (action === "CREATE_FOLDER" && target) {
-                const targetChId = getDMChannelIdFromElement(target);
-                if (targetChId && targetChId !== draggedChannelId) {
-                    const newFolder = {
-                        id: "dmf_" + Math.random().toString(36).slice(2, 9),
-                        name: "New Folder",
-                        color: "#9dbfea",
-                        collapsed: false,
-                        channelIds: [draggedChannelId, targetChId]
-                    };
-                    showFolderModal(newFolder, true);
-                    state.folders.unshift(newFolder);
-                    saveState();
-                    reconcileFolders();
-                }
-            } else if (action === "ADD_TO_FOLDER" && target) {
-                const fId = target.getAttribute("data-folder-id");
-                const folder = findFolderById(fId);
-                if (folder) {
+                } else if (action === "ADD_TO_FOLDER_VIA_ITEM" && target) {
+                    const folder = target;
                     state.folders.forEach(f => {
                         f.channelIds = (f.channelIds || []).filter(id => id !== draggedChannelId);
                     });
                     folder.channelIds.push(draggedChannelId);
                     saveState();
                     reconcileFolders();
-                }
-            } else if (action === "ADD_TO_FOLDER_VIA_ITEM" && target) {
-                const folder = target;
-                state.folders.forEach(f => {
-                    f.channelIds = (f.channelIds || []).filter(id => id !== draggedChannelId);
-                });
-                folder.channelIds.push(draggedChannelId);
-                saveState();
-                reconcileFolders();
-            } else if (action === "MOVE_OUT") {
-                state.folders.forEach(f => {
-                    f.channelIds = (f.channelIds || []).filter(id => id !== draggedChannelId);
-                });
-                saveState();
-                reconcileFolders();
-            } else if ((action === "INSERT_BEFORE" || action === "INSERT_AFTER") && target) {
-                const targetChId = getDMChannelIdFromElement(target);
-                const folder = findFolderOfChannel(targetChId);
-                if (folder) {
-                    folder.channelIds = (folder.channelIds || []).filter(id => id !== draggedChannelId);
-                    const tIdx = folder.channelIds.indexOf(targetChId);
-                    const insertIdx = (action === "INSERT_BEFORE") ? Math.max(0, tIdx) : tIdx + 1;
-                    folder.channelIds.splice(insertIdx, 0, draggedChannelId);
+                } else if (action === "MOVE_OUT") {
+                    state.folders.forEach(f => {
+                        f.channelIds = (f.channelIds || []).filter(id => id !== draggedChannelId);
+                    });
                     saveState();
                     reconcileFolders();
+                } else if ((action === "INSERT_BEFORE" || action === "INSERT_AFTER") && target) {
+                    const targetChId = getDMChannelIdFromElement(target);
+                    const folder = findFolderOfChannel(targetChId);
+                    if (folder) {
+                        folder.channelIds = (folder.channelIds || []).filter(id => id !== draggedChannelId);
+                        const tIdx = folder.channelIds.indexOf(targetChId);
+                        const insertIdx = (action === "INSERT_BEFORE") ? Math.max(0, tIdx) : tIdx + 1;
+                        folder.channelIds.splice(insertIdx, 0, draggedChannelId);
+                        saveState();
+                        reconcileFolders();
+                    }
                 }
+            } catch (err) {
+                removeDropVisuals();
+                dragState = null;
+                api.log("drag drop error:", err && err.message ? err.message : String(err));
             }
         };
 
+        const onDragClick = (e) => {
+            if (!running || !justDragged) return;
+            const t = e.target;
+            if (t && t.closest && t.closest('#bdf-folders-container, nav[class*="privateChannels_"], nav[aria-label*="Private Channels"], nav[aria-label*="Bezpośrednie"]')) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+        };
+
+        document.addEventListener("dragstart", onDragStart, true);
+        document.addEventListener("mousedown", onDragMouseDown, true);
         document.addEventListener("mousemove", onDragMouseMove);
         document.addEventListener("mouseup", onDragMouseUp);
+        document.addEventListener("click", onDragClick, true);
 
         // ---------- Observer Setup ----------
         function ensureObserved() {
@@ -1992,11 +2026,11 @@
             if (!running) return;
             ensureObserved();
             const ul = getDMListUl();
-            if (ul) {
-                const scroller = ul.closest('[class*="scroller_"]') || ul.parentElement;
+            if (ul && ul.parentElement) {
+                const host = ul.parentElement;
                 const visibleFolders = (state.folders || []).filter(f => f.channelIds && f.channelIds.length > 0);
-                if (visibleFolders.length > 0 && scroller) {
-                    const rootContainer = scroller.querySelector("#bdf-folders-container");
+                if (visibleFolders.length > 0) {
+                    const rootContainer = host.querySelector("#bdf-folders-container");
                     if (!rootContainer || ul.nextElementSibling !== rootContainer) {
                         reconcileFolders();
                     }
@@ -2093,8 +2127,11 @@
             clearInterval(pollInterval);
             clearTimeout(reconcileTimer);
             if (mutationObserver) mutationObserver.disconnect();
+            document.removeEventListener("dragstart", onDragStart, true);
+            document.removeEventListener("mousedown", onDragMouseDown, true);
             document.removeEventListener("mousemove", onDragMouseMove);
             document.removeEventListener("mouseup", onDragMouseUp);
+            document.removeEventListener("click", onDragClick, true);
             storeCleanups.forEach(fn => { try { fn(); } catch { } });
             storeCleanups.length = 0;
             removeDropVisuals();
