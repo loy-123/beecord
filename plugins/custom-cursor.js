@@ -59,9 +59,7 @@
             }
             if (kick) kick();
         };
-        // pointerrawupdate delivers uncoalesced high-polling mouse updates (240Hz/1000Hz);
-        // pointermove & mousemove act as clean fallbacks for synthetic/drag events.
-        api.on(window, "pointerrawupdate", onPointer, { capture: true, passive: true });
+        // Coalesced by Chromium to display refresh rate (e.g. 240Hz) without 1000Hz-8000Hz gaming-mouse floods
         api.on(window, "pointermove", onPointer, { capture: true, passive: true });
         api.on(window, "mousemove", onPointer, { capture: true, passive: true });
         api.on(document, "mouseleave", () => { if (follower && isVisible) { isVisible = false; follower.style.opacity = "0"; } }, true);
@@ -198,10 +196,12 @@
                 let i = 0;
                 const tick = () => {
                     if (!follower) return;
-                    curIdx = i % frames.length;
-                    drawFrame(curIdx);
-                    const d = durations[curIdx] || 100;
-                    i++;
+                    if (!document.hidden && isVisible) {
+                        curIdx = i % frames.length;
+                        drawFrame(curIdx);
+                        i++;
+                    }
+                    const d = document.hidden ? 250 : (durations[curIdx] || 100);
                     frameTimer = setTimeout(tick, Math.max(20, d));
                 };
                 tick();

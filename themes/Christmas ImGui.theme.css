@@ -135,48 +135,40 @@ li[id^="chat-messages-"] [class*="mentioned"] {
 ::-webkit-scrollbar-thumb { background-color: #253447 !important; border-radius: 4px !important; }
 ::-webkit-scrollbar-thumb:hover { background-color: #3b4f6b !important; }
 
-/* global winter-night ImGui surfaces, hairline borders & festive accents (no heavy blur) */
-[class*="appMount"], [class*="app_"] {
-  background: radial-gradient(120% 60% at 50% -10%, rgba(155, 208, 255, .045), transparent 60%), #080c12 !important;
-}
+/* global winter-night ImGui surfaces & crisp hairline borders (compositor-friendly, zero blur/shadow overhead) */
+#app-mount { background: #080c12 !important; }
 
 /* titlebar / top chrome */
 [class*="titleBar_"], [class*="typeWindows_"] {
-  background: rgba(8, 12, 18, .96) !important;
+  background: #080c12 !important;
   border-bottom: 1px solid rgba(155, 208, 255, .09) !important;
 }
 
 /* guild rail */
 nav[class*="guilds_"] {
-  background: linear-gradient(180deg, #0b111b 0%, #070b11 100%) !important;
+  background: #090e16 !important;
   border-right: 1px solid rgba(155, 208, 255, .1) !important;
 }
 nav[class*="guilds_"] [class*="pill_"] span {
   background-color: #e86472 !important;
-  box-shadow: 0 0 8px rgba(232, 100, 114, .45);
 }
 
 /* sidebar: channels, DM list, user panel */
-[class*="sidebar_"] {
+[class*="sidebar_"],
+[class*="privateChannels_"] {
   background: #0a0f18 !important;
   border-right: 1px solid rgba(155, 208, 255, .1) !important;
 }
-[class*="sidebar_"] nav[class*="container_"],
-[class*="privateChannels_"] {
-  background: #0a0f18 !important;
-}
-[class*="sidebar_"] section[class*="panels_"],
 section[class*="panels_"] {
   background: #0b111b !important;
   border-top: 1px solid rgba(155, 208, 255, .12) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .03);
 }
 
 /* headers & chat top bar */
 section[class*="title_"],
 header[class*="header_"],
 [class*="searchBar_"] {
-  background: rgba(11, 16, 24, .96) !important;
+  background: #0b1018 !important;
   border-bottom: 1px solid rgba(155, 208, 255, .1) !important;
 }
 
@@ -190,27 +182,17 @@ main[class*="chatContent_"],
   background: #0a0f17 !important;
   border-left: 1px solid rgba(155, 208, 255, .09) !important;
 }
-li[id^="chat-messages-"]:hover > [class*="message_"] {
-  background: rgba(155, 208, 255, .03) !important;
-}
 [class*="channelTextArea"] > [class*="scrollableContainer"]:focus-within {
   border-color: rgba(232, 100, 114, .55) !important;
-  box-shadow: inset 0 1px 0 rgba(155, 208, 255, .07), 0 0 0 1px rgba(232, 100, 114, .18) !important;
 }
 
-/* active & hovered channels / DMs / members */
-[class*="interactive_"]:hover,
-[class*="link_"]:hover,
-[class*="member_"]:hover {
-  background: rgba(155, 208, 255, .06) !important;
-}
+/* active channels / DMs */
 [class*="interactiveSelected_"],
 [class*="modeSelected_"] [class*="link_"],
 [class*="selected_"][class*="container_"] {
-  background: linear-gradient(90deg, rgba(232, 100, 114, .15), rgba(155, 208, 255, .06)) !important;
-  box-shadow: inset 2px 0 0 #e86472;
+  background: rgba(232, 100, 114, .14) !important;
+  border-left: 2px solid #e86472;
 }
-[class*="modeUnreadImportant_"] [class*="link_"],
 [class*="modeUnreadImportant_"] [class*="name_"] {
   color: #edf3fb !important;
 }
@@ -225,7 +207,6 @@ li[id^="chat-messages-"]:hover > [class*="message_"] {
 [class*="contentRegion_"] {
   background-color: #0b1018 !important;
   border: 1px solid rgba(155, 208, 255, .14) !important;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .04) !important;
 }
 [class*="sidebarRegion_"] {
   background: #090e16 !important;
@@ -240,15 +221,15 @@ li[id^="chat-messages-"]:hover > [class*="message_"] {
 /* active voice / speaking / badges & beecord Spotify widget */
 [class*="avatarSpeaking_"],
 [class*="speaking_"] {
-  box-shadow: inset 0 0 0 2px #67d691, 0 0 8px rgba(103, 214, 145, .35) !important;
+  box-shadow: inset 0 0 0 2px #67d691 !important;
 }
 [class*="numberBadge_"] {
   background: #e86472 !important;
   color: #16090b !important;
 }
 .bsp-card {
-  background: linear-gradient(180deg, rgba(16, 24, 36, .95), rgba(10, 15, 23, .98)) !important;
+  background: #0c121c !important;
   border: 1px solid rgba(155, 208, 255, .16) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04) !important;
 }
+
 

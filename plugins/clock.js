@@ -15,17 +15,19 @@
         const pos = api.settings.get("pos", "br");
         const edge = { br: "bottom:8px;right:16px", bl: "bottom:8px;left:76px", tr: "top:8px;right:16px", tl: "top:8px;left:76px" }[pos] || "bottom:8px;right:16px";
         el.style.cssText = "position:fixed;" + edge + ";z-index:1000;pointer-events:none;padding:3px 10px;border-radius:8px;" +
-            "background:rgba(0,0,0,.45);color:#e8ecf2;font:600 12px var(--ig-font,ui-monospace,monospace);letter-spacing:.02em;backdrop-filter:blur(4px)";
+            "background:rgba(11,16,24,.88);border:1px solid rgba(155,208,255,.14);color:#e8ecf2;font:600 12px var(--ig-font,ui-monospace,monospace);letter-spacing:.02em";
         document.body.append(el);
         api.cleanup(() => el.remove());
 
+        let lastTxt = "";
         const tick = () => {
+            if (document.hidden) return;
             const secs = api.settings.get("seconds", false), h24 = api.settings.get("h24", true);
             const o = { hour: "2-digit", minute: "2-digit", second: secs ? "2-digit" : undefined, hour12: !h24 };
             let txt = new Date().toLocaleTimeString([], o);
             const tz = api.settings.get("tz", "");
             if (tz) { try { txt += "  ·  " + new Date().toLocaleTimeString([], Object.assign({ timeZone: tz }, o)); } catch { } }
-            el.textContent = txt;
+            if (txt !== lastTxt) { lastTxt = txt; el.textContent = txt; }
         };
         tick();
         const t = setInterval(tick, 1000);

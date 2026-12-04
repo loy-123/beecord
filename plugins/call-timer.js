@@ -26,8 +26,8 @@
         const { h } = api.ui;
         const el = h("div", { id: "beecord-calltimer" });
         el.style.cssText = "position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:1000;display:none;align-items:center;gap:7px;padding:4px 12px;border-radius:9px;pointer-events:none;" +
-            "background:rgba(0,0,0,.5);color:#80d09c;font:600 12px var(--ig-font,ui-monospace,monospace);backdrop-filter:blur(4px);border:1px solid rgba(128,208,156,.25)";
-        const dot = h("i", { style: "width:7px;height:7px;border-radius:50%;background:#80d09c;box-shadow:0 0 8px #80d09c" });
+            "background:rgba(11,16,24,.9);color:#80d09c;font:600 12px var(--ig-font,ui-monospace,monospace);border:1px solid rgba(128,208,156,.25)";
+        const dot = h("i", { style: "width:7px;height:7px;border-radius:50%;background:#80d09c" });
         const label = h("span");
         el.append(dot, label);
         document.body.append(el);
@@ -35,8 +35,10 @@
 
         let start = 0;        // when the current connection began
         let curChannel = null;
+        let lastTxt = "";
 
         const tick = () => {
+            if (document.hidden) return;
             const vid = getVoiceId();
             if (vid) {
                 // start the clock on first connect, and restart it only if you actually move to a different channel
@@ -45,10 +47,11 @@
                 const s = Math.floor((Date.now() - start) / 1000);
                 const hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60), ss = s % 60;
                 const p = n => String(n).padStart(2, "0");
-                label.textContent = "In call  " + (hh ? hh + ":" : "") + p(mm) + ":" + p(ss);
+                const txt = "In call  " + (hh ? hh + ":" : "") + p(mm) + ":" + p(ss);
+                if (txt !== lastTxt) { lastTxt = txt; label.textContent = txt; }
                 if (el.style.display !== "flex") el.style.display = "flex";
             } else if (start) {
-                start = 0; curChannel = null; el.style.display = "none";
+                start = 0; curChannel = null; lastTxt = ""; el.style.display = "none";
             }
         };
         tick();

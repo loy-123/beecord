@@ -1336,18 +1336,18 @@
 
     /* Christmas string lights along top edge (both inside the panel and across Discord's top frame) */
     #blxstncord-panel .ig-xmas-lights,#bc-global-lights{position:absolute;top:0;left:0;right:0;height:24px;pointer-events:none;z-index:3;overflow:hidden}
-    #bc-global-lights{position:fixed;top:0;left:72px;right:148px;height:22px;z-index:9991}
-    #bc-global-snow{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:9990;display:block}
-    #bc-home-santa-hat{position:absolute;top:-2px;right:6px;width:20px;height:16px;pointer-events:none;z-index:4;transform:rotate(18deg);filter:drop-shadow(0 2px 3px rgba(0,0,0,.55))}
+    #bc-global-lights{position:fixed;top:0;left:72px;right:148px;height:22px;z-index:9991;contain:strict}
+    #bc-global-snow{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:9990;display:block;contain:strict}
+    #bc-home-santa-hat{position:absolute;top:-2px;right:6px;width:20px;height:16px;pointer-events:none;z-index:4;transform:rotate(18deg)}
     [data-bc-xmas="off"] #bc-global-lights,[data-bc-xmas="off"] #bc-global-snow,[data-bc-xmas="off"] #bc-home-santa-hat{display:none!important}
     #blxstncord-panel .ig-xmas-wire,#bc-global-lights .ig-xmas-wire{position:absolute;top:0;left:0;width:100%;height:18px;display:block}
     #blxstncord-panel .ig-xmas-bulb,#bc-global-lights .ig-xmas-bulb{position:absolute;transform:translateX(-50%);width:7px;height:11px;display:flex;flex-direction:column;align-items:center}
     #bc-global-lights .ig-xmas-bulb{transform:translateX(-50%) scale(.88)}
     #blxstncord-panel .ig-xmas-bulb::before,#bc-global-lights .ig-xmas-bulb::before{content:"";width:5px;height:3px;border-radius:1px 1px 0 0;background:#263241;border:1px solid rgba(255,255,255,.14);border-bottom:0;flex:none}
-    #blxstncord-panel .ig-xmas-bulb i,#bc-global-lights .ig-xmas-bulb i{display:block;width:6px;height:8px;border-radius:3px 3px 4px 4px;background:var(--c,#ffd166);
+    #blxstncord-panel .ig-xmas-bulb i{display:block;width:6px;height:8px;border-radius:3px 3px 4px 4px;background:var(--c,#ffd166);
         box-shadow:0 0 6px var(--c,#ffd166);will-change:opacity;
         animation:xmas-twinkle var(--d,2.8s) var(--dl,0s) ease-in-out infinite}
-    #bc-global-lights .ig-xmas-bulb i{box-shadow:0 0 5px var(--c,#ffd166);opacity:.88}
+    #bc-global-lights .ig-xmas-bulb i{display:block;width:6px;height:8px;border-radius:3px 3px 4px 4px;background:var(--c,#ffd166);opacity:.9}
     @keyframes xmas-twinkle{0%,100%{opacity:.48}50%{opacity:1}}
 
     /* cute interactive sidebar reindeer peeking above the user card */
@@ -1726,7 +1726,7 @@
                 sleepTimer = setTimeout(() => { sleepTimer = 0; if (!stopped && canvas.isConnected) { last = performance.now(); raf = requestAnimationFrame(frame); } }, 250);
                 return;
             }
-            if (now - last < 33) { raf = requestAnimationFrame(frame); return; }
+            if (now - last < (o.frameMs || 33)) { raf = requestAnimationFrame(frame); return; }
             const dt = Math.min(0.06, (now - last) / 1000); last = now;
             if (!cw || !ch) syncBounds();
             if (cw && ch) {
@@ -1801,10 +1801,10 @@
             const c = h("canvas", { id: "bc-global-snow", "aria-hidden": "true" });
             c.dataset.motion = wantMotion;
             document.documentElement.append(c);
-            startSnow(c, { count: 36, maxDpr: 1, fullViewport: true, alphaMin: 0.08, alphaSpan: 0.16, pauseWhenPanel: true });
+            startSnow(c, { count: 24, maxDpr: 0.75, frameMs: 50, fullViewport: true, alphaMin: 0.09, alphaSpan: 0.14, pauseWhenPanel: true });
         }
         if (!lightsEl) {
-            document.documentElement.append(buildXmasLights({ id: "bc-global-lights", loops: 16, count: 36 }));
+            document.documentElement.append(buildXmasLights({ id: "bc-global-lights", loops: 12, count: 18 }));
         }
         ensureHomeSantaHat();
     }
