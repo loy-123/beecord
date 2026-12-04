@@ -35,8 +35,14 @@
             "@keyframes bc-cur-breathe{0%,100%{transform:scale(1);opacity:.85}50%{transform:scale(1.45);opacity:.4}}");
 
         // ---------- follower engine ----------
-        let follower = null, raf = 0, frameTimer = 0, mx = -300, my = -300, fx = -300, fy = -300, kick = null;
-        const stopFollower = () => { if (follower) { follower.remove(); follower = null; } if (raf) { cancelAnimationFrame(raf); raf = 0; } if (frameTimer) { clearTimeout(frameTimer); frameTimer = 0; } kick = null; };
+        let follower = null, raf = 0, frameTimer = 0, mx = -300, my = -300, fx = -300, fy = -300, kick = null, placeFn = null, liveResize = null;
+        const stopFollower = () => {
+            if (follower) { follower.remove(); follower = null; }
+            try { document.querySelectorAll("#beecord-cursor").forEach(e => e.remove()); } catch { }
+            if (raf) { cancelAnimationFrame(raf); raf = 0; }
+            if (frameTimer) { clearTimeout(frameTimer); frameTimer = 0; }
+            kick = null; placeFn = null; liveResize = null;
+        };
         api.cleanup(stopFollower);
         api.on(window, "mousemove", e => { mx = e.clientX; my = e.clientY; if (follower) { follower.style.opacity = "1"; if (kick) kick(); } }, true);
         api.on(document, "mouseleave", () => { if (follower) follower.style.opacity = "0"; }, true);
@@ -52,10 +58,12 @@
         const getSize = () => Math.min(96, Math.max(14, Number(api.settings.get("size", 28)) || 28));
         const runLoop = (hs, centered) => {
             const place = () => {
+                if (!follower) return;
                 follower.style.transform = centered
                     ? "translate(" + fx + "px," + fy + "px) translate(-50%,-50%)"
                     : "translate(" + Math.round(fx - hs.x) + "px," + Math.round(fy - hs.y) + "px)";
             };
+            placeFn = place;
             const loop = () => {
                 if (!follower) { raf = 0; return; }
                 const s = Math.min(0.92, Math.max(0, (Number(api.settings.get("smooth", 0)) || 0) / 100));
@@ -74,41 +82,58 @@
             mkFollower();
             const wrap = document.createElement("div");
             wrap.style.transformOrigin = centered ? "center center" : "top left";
-            const sc = getSize() / 24;
-            if (Math.abs(sc - 1) > 0.01) wrap.style.transform = "scale(" + sc.toFixed(3) + ")";
+            const hs = { x: hx, y: hy };
+            const apply = () => {
+                const sc = getSize() / 24;
+                wrap.style.transform = Math.abs(sc - 1) > 0.01 ? "scale(" + sc.toFixed(3) + ")" : "";
+                hs.x = Math.round(hx * sc); hs.y = Math.round(hy * sc);
+                if (placeFn) placeFn();
+            };
             wrap.innerHTML = html;
             follower.append(wrap);
-            runLoop({ x: Math.round(hx * sc), y: Math.round(hy * sc) }, centered);
+            runLoop(hs, centered);
+            apply();
+            liveResize = apply;
         };
         const startFrames = (frames, durations, hx, hy) => {
             mkFollower();
-            const targetSize = getSize();
             const hs = { x: hx, y: hy };
             const img = document.createElement("img");
-            img.style.cssText = "display:block;image-rendering:auto";
-            let lastW = 0, lastH = 0;
-            const applyScale = () => {
-                const nw = img.naturalWidth || 32, nh = img.naturalHeight || 32;
-                if (nw === lastW && nh === lastH) return;
-                lastW = nw; lastH = nh;
+            const sz0 = getSize();
+            img.style.cssText = "display:block;image-rendering:auto;object-fit:contain;max-width:" + sz0 + "px;max-height:" + sz0 + "px;visibility:hidden";
+            let lastW = 0, lastH = 0, lastTarget = 0;
+            const applyScale = force => {
+                const nw = img.naturalWidth || 0, nh = img.naturalHeight || 0;
+                if (!nw || !nh) return;
+                const targetSize = getSize();
+                if (!force && nw === lastW && nh === lastH && targetSize === lastTarget) return;
+                lastW = nw; lastH = nh; lastTarget = targetSize;
                 const scale = targetSize / Math.max(1, nw, nh);
+                img.style.maxWidth = targetSize + "px";
+                img.style.maxHeight = targetSize + "px";
                 img.style.width = Math.max(8, Math.round(nw * scale)) + "px";
                 img.style.height = Math.max(8, Math.round(nh * scale)) + "px";
+                img.style.visibility = "visible";
                 hs.x = Math.round(hx * scale);
                 hs.y = Math.round(hy * scale);
-                if (kick) kick();
+                if (placeFn) placeFn();
             };
-            img.addEventListener("load", applyScale);
+            img.addEventListener("load", () => applyScale(false));
             follower.append(img);
             runLoop(hs, false);
+            liveResize = () => applyScale(true);
             if (frames.length === 1) {
                 img.src = frames[0];
+                if (img.complete && img.naturalWidth) applyScale(false);
                 return;
             }
+            // Pre-decode animation frames once so cycling never flickers
+            for (const src of frames) { const p = new Image(); p.src = src; }
             let i = 0;
             const tick = () => {
                 if (!follower) return;
                 img.src = frames[i % frames.length];
+                if (img.complete && img.naturalWidth) applyScale(false);
                 const d = durations[i % durations.length] || 100;
                 i++;
                 frameTimer = setTimeout(tick, Math.max(20, d));
@@ -159,6 +184,7 @@
         };
         refresh();
         this.__refresh = refresh;
+        this.__setSize = () => { if (liveResize) liveResize(); else refresh(); };
 
         // ---------- .ani / .cur / .ico importer ----------
         // Decode one embedded icon/cursor to a PNG data-URI by letting the browser's image decoder handle it.
@@ -242,13 +268,17 @@
         sizeSlider.value = String(sizeVal);
         sizeSlider.style.cssText = "width:150px;accent-color:#9dbfea";
         const sizeLabel = h("span", null, sizeVal + "px");
-        sizeSlider.addEventListener("input", () => { sizeLabel.textContent = sizeSlider.value + "px"; api.settings.set("size", Number(sizeSlider.value)); re(); });
+        sizeSlider.addEventListener("input", () => {
+            sizeLabel.textContent = sizeSlider.value + "px";
+            api.settings.set("size", Number(sizeSlider.value));
+            if (this.__setSize) this.__setSize(); else re();
+        });
 
         const slider = h("input", { type: "range", min: "0", max: "90", step: "5" });
         slider.value = String(api.settings.get("smooth", 0));
         slider.style.cssText = "width:150px;accent-color:#9dbfea";
         const sLabel = h("span", null, api.settings.get("smooth", 0) + "%");
-        slider.addEventListener("input", () => { sLabel.textContent = slider.value + "%"; api.settings.set("smooth", Number(slider.value)); re(); });
+        slider.addEventListener("input", () => { sLabel.textContent = slider.value + "%"; api.settings.set("smooth", Number(slider.value)); });
 
         const status = api.ui.note(api.settings.get("fileName", "") ? "Loaded file: " + api.settings.get("fileName", "") : "No file loaded.");
         const importBtn = h("button", { type: "button", class: "fc-btn", style: "height:30px" }, "Import .ani / .cur file…");
