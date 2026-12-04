@@ -2023,7 +2023,7 @@
         ensureObserved();
 
         const pollInterval = setInterval(() => {
-            if (!running) return;
+            if (!running || document.hidden) return;
             ensureObserved();
             const ul = getDMListUl();
             if (ul && ul.parentElement) {

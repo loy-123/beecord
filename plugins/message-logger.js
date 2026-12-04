@@ -214,7 +214,18 @@ let blxMsgLogNote = ""; // extra info shown in the settings while it runs
             }
         }
         for (const r of log) { r.attachments = r.attachments || []; r.links = r.links || []; }
-        const save = () => { try { setStored(BLX_MSGLOG_KEY, JSON.stringify(log)); } catch (e) { api.log("cannot save log: " + e.message); } };
+        let saveLogTimer = 0;
+        const flushSaveLog = () => {
+            if (!saveLogTimer) return;
+            clearTimeout(saveLogTimer); saveLogTimer = 0;
+            try { setStored(BLX_MSGLOG_KEY, JSON.stringify(log)); } catch (e) { api.log("cannot save log: " + e.message); }
+        };
+        const save = () => {
+            clearTimeout(saveLogTimer);
+            saveLogTimer = setTimeout(flushSaveLog, 600);
+        };
+        api.on(window, "beforeunload", flushSaveLog);
+        api.cleanup(flushSaveLog);
         const logged = new Set(log.map(r => r.id));
 
         const dismissedInChat = new Set();
@@ -708,7 +719,10 @@ let blxMsgLogNote = ""; // extra info shown in the settings while it runs
                 stats.storeListener = 1;
             } catch (e) { api.log("message store change listener failed: " + (e && e.message || e)); }
         }
-        const swTimer = setInterval(() => { try { watchTick(); } catch (e) { api.log("watch error: " + (e && e.message || e)); } }, 1000);
+        const swTimer = setInterval(() => {
+            if (document.hidden) return;
+            try { watchTick(); } catch (e) { api.log("watch error: " + (e && e.message || e)); }
+        }, stats.storeListener ? 10000 : 1500);
         api.cleanup(() => { clearInterval(swTimer); clearTimeout(wtimer); });
         setTimeout(() => { try { watchTick(); } catch { } }, 300);
 
@@ -860,14 +874,19 @@ let blxMsgLogNote = ""; // extra info shown in the settings while it runs
         }
         const own = n => n.nodeType === 1 && n.classList && n.classList.contains("blx-del");
         const mo = new MutationObserver(muts => {
-            if (muts.every(m => { const nodes = [...m.addedNodes, ...m.removedNodes]; return nodes.length && nodes.every(own); })) return;
-            scheduleWatch();
+            if (document.hidden) return;
+            if (muts.every(m => {
+                if (m.target && m.target.closest && m.target.closest("#blxstncord-panel")) return true;
+                const nodes = [...m.addedNodes, ...m.removedNodes];
+                return nodes.length && nodes.every(own);
+            })) return;
+            if (!stats.storeListener) scheduleWatch();
             if (!log.length) return;
-            schedule(150);
+            schedule(200);
         });
         mo.observe(document.documentElement, { childList: true, subtree: true });
         api.on(window, "popstate", () => schedule(200));
-        const poll = setInterval(() => { if (log.length) schedule(0); }, 2000);
+        const poll = setInterval(() => { if (!document.hidden && log.length) schedule(0); }, 4000);
 
         // ---------- log management ----------
         function removeOne(id) {

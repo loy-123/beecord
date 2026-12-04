@@ -50,10 +50,22 @@
     const XMAS_THEME = "file:Christmas ImGui.theme.css";
     const config = loadConfig();
     if (config.migrated) { delete config.migrated; setTimeout(() => save(), 0); }
-    const save = () => {
-        try { localStorage.setItem(KEY, JSON.stringify(config)); } catch { }
+    let saveTimer = 0;
+    const flushSave = () => {
+        if (!saveTimer) return;
+        clearTimeout(saveTimer);
+        saveTimer = 0;
         try { console.log("[beecord] cmd:save-config:" + JSON.stringify(config)); } catch { }
     };
+    const save = () => {
+        try { localStorage.setItem(KEY, JSON.stringify(config)); } catch { }
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(() => {
+            saveTimer = 0;
+            try { console.log("[beecord] cmd:save-config:" + JSON.stringify(config)); } catch { }
+        }, 250);
+    };
+    try { window.addEventListener("beforeunload", flushSave); } catch { }
 
     // problems (errors, failures, missing modules) are also kept here for the Status tab
     const problems = [];
@@ -229,6 +241,7 @@
     function indexStores(force) {
         if (!req || !req.c) return;
         const size = Object.keys(req.c).length;
+        if (!force && storeIndex.size > 40 && Date.now() - storeIndexAt < 30000) return;
         if (!force && size === storeIndexSize && Date.now() - storeIndexAt < 60000) return;
         storeIndexAt = Date.now(); storeIndexSize = size;
         const seen = new Set();
@@ -475,7 +488,21 @@
     const sig = () => [...plugins.values()].map(r => r.id + ":" + r.status).join("|") + "#" + Object.keys(loadErrors).join(",");
     function refreshIfChanged() {
         const s = sig();
-        if (s !== lastSig) { lastSig = s; refreshPanel(); }
+        if (s === lastSig) return;
+        lastSig = s;
+        if (!panel || !panel.isConnected) return;
+        if (panelView === "plugins") {
+            let patched = false;
+            for (const row of panel.querySelectorAll(".fc-item[data-pid]")) {
+                const rec = plugins.get(row.getAttribute("data-pid"));
+                if (!rec) continue;
+                const st = row.querySelector(".fc-status");
+                if (st) { st.replaceWith(statusEl(rec)); patched = true; }
+            }
+            if (patched) { updatePluginSummary(); return; }
+        }
+        if (panelView === "plugins" || panelView === "status") refreshPanel();
+        else updateSidebarCounts();
     }
 
     // ---------- tiny DOM helpers ----------
@@ -987,7 +1014,7 @@
     #blxstncord-panel.bc-anim .ig-window{animation:ig-open .3s cubic-bezier(.2,1.2,.4,1) both}
     @keyframes ig-open{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}
     #blxstncord-panel .ig-window{position:relative;display:grid;grid-template-columns:168px 1fr;height:100%;width:100%;max-width:none;margin:0;
-        border:0;border-left:1px solid var(--ig-border);border-radius:0;background:var(--ig-bg);box-shadow:none;overflow:hidden}
+        border:0;border-left:1px solid var(--ig-border);border-radius:0;background:var(--ig-bg);box-shadow:none;overflow:hidden;contain:strict}
     #blxstncord-panel .ig-stars{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
     #blxstncord-panel .ig-side{position:relative;z-index:1;display:flex;flex-direction:column;padding:18px 8px 8px;border-right:1px solid var(--ig-border);min-height:0}
     #blxstncord-panel .ig-brand{display:flex;align-items:center;justify-content:center;gap:8px;margin:0 0 18px;height:26px;color:var(--ig-bright);
@@ -1072,7 +1099,8 @@
 
     /* plugin rows */
     #blxstncord-panel .fc-list{margin-top:4px;border:0!important;background:none!important;border-radius:0;display:flex;flex-direction:column;gap:4px;overflow:visible}
-    #blxstncord-panel .fc-item{padding:9px 10px 8px!important;border:1px solid transparent!important;border-radius:var(--ig-r);background:none;transition:background .15s,border-color .15s}
+    #blxstncord-panel .fc-item{padding:9px 10px 8px!important;border:1px solid transparent!important;border-radius:var(--ig-r);background:none;transition:background .15s,border-color .15s;content-visibility:auto;contain-intrinsic-size:auto 66px;contain:layout style}
+    #blxstncord-panel .fc-item.open{content-visibility:visible}
     #blxstncord-panel .fc-item:hover{background:rgba(24,24,24,.6)!important;border-color:rgba(38,38,38,.6)!important}
     #blxstncord-panel .fc-item.open{background:rgba(250,250,250,.03)!important;border-color:var(--ig-child-border)!important}
     #blxstncord-panel .fc-head{align-items:center;gap:10px}
@@ -1310,20 +1338,19 @@
     #blxstncord-panel .ig-xmas-bulb{position:absolute;transform:translateX(-50%);width:7px;height:11px;display:flex;flex-direction:column;align-items:center}
     #blxstncord-panel .ig-xmas-bulb::before{content:"";width:5px;height:3px;border-radius:1px 1px 0 0;background:#263241;border:1px solid rgba(255,255,255,.14);border-bottom:0;flex:none}
     #blxstncord-panel .ig-xmas-bulb i{display:block;width:6px;height:8px;border-radius:3px 3px 4px 4px;background:var(--c,#ffd166);
-        box-shadow:0 0 6px var(--c,#ffd166),0 0 13px color-mix(in srgb,var(--c,#ffd166) 55%,transparent);
+        box-shadow:0 0 6px var(--c,#ffd166);will-change:opacity;
         animation:xmas-twinkle var(--d,2.8s) var(--dl,0s) ease-in-out infinite}
-    @keyframes xmas-twinkle{0%,100%{opacity:.52;filter:brightness(.82);transform:scale(.95)}50%{opacity:1;filter:brightness(1.22);transform:scale(1.06)}}
+    @keyframes xmas-twinkle{0%,100%{opacity:.48}50%{opacity:1}}
 
     /* cute interactive sidebar reindeer peeking above the user card */
     #blxstncord-panel .ig-reindeer-wrap{position:relative;margin-top:auto;display:flex;flex-direction:column;align-items:center;margin-bottom:-4px;z-index:2;user-select:none}
     #blxstncord-panel .ig-reindeer{position:relative;display:flex;align-items:center;justify-content:center;width:104px;height:60px;cursor:pointer;
-        transition:transform .24s cubic-bezier(.3,1.5,.5,1);filter:drop-shadow(0 4px 8px rgba(0,0,0,.45))}
+        transition:transform .24s cubic-bezier(.3,1.5,.5,1)}
     #blxstncord-panel .ig-reindeer:hover{transform:translateY(-2px) rotate(-2deg)}
     #blxstncord-panel .ig-reindeer:active{transform:translateY(0) scale(.96)}
     #blxstncord-panel .ig-reindeer svg{width:96px;height:60px;overflow:visible}
     #blxstncord-panel .ig-reindeer-eye{transform-box:fill-box;transform-origin:center;animation:xmas-blink 5.2s ease-in-out infinite}
-    #blxstncord-panel .ig-reindeer-nose{animation:xmas-nose 2.2s ease-in-out infinite}
-    #blxstncord-panel .ig-reindeer:hover .ig-reindeer-nose{filter:drop-shadow(0 0 7px #ff4b5c)}
+    #blxstncord-panel .ig-reindeer-nose{will-change:opacity;animation:xmas-nose 2.2s ease-in-out infinite}
     #blxstncord-panel .ig-reindeer-say{position:absolute;top:-16px;left:50%;transform:translateX(-50%) translateY(4px);padding:2px 7px;border-radius:999px;
         background:var(--ig-popup);border:1px solid rgba(232,100,114,.42);color:var(--ig-bright);font:600 9.5px var(--ig-font);white-space:nowrap;
         opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;box-shadow:0 4px 12px rgba(0,0,0,.45)}
@@ -1331,7 +1358,7 @@
     #blxstncord-panel .ig-reindeer-puff{position:absolute;left:50%;top:22px;width:4px;height:4px;border-radius:50%;background:#eef6ff;pointer-events:none;
         animation:xmas-puff .75s ease-out forwards}
     @keyframes xmas-blink{0%,92%,100%{transform:scaleY(1)}96%{transform:scaleY(.1)}}
-    @keyframes xmas-nose{0%,100%{opacity:.88;filter:drop-shadow(0 0 3px rgba(255,75,92,.65))}50%{opacity:1;filter:drop-shadow(0 0 8px rgba(255,75,92,.95))}}
+    @keyframes xmas-nose{0%,100%{opacity:.78}50%{opacity:1}}
     @keyframes xmas-puff{from{opacity:.95;transform:translate(0,0) scale(1)}to{opacity:0;transform:translate(var(--px,12px),var(--py,-18px)) scale(.3)}}
 
     @media (prefers-reduced-motion:reduce){
@@ -1480,7 +1507,8 @@
             mk("circle", { cx: "63.8", cy: "31.4", r: "0.9", fill: "#ffffff" }),
             // smile
             mk("path", { d: "M51.5 45.5 Q55 48.2 58.5 45.5", fill: "none", stroke: "#5c3b28", "stroke-width": "1.4", "stroke-linecap": "round" }),
-            // glowing Rudolph nose
+            // glowing Rudolph nose + soft vector halo (avoids animated drop-shadow repaint)
+            mk("circle", { class: "ig-reindeer-nose", cx: "55", cy: "40.5", r: "7.8", fill: "rgba(255,75,92,.28)" }),
             mk("circle", { class: "ig-reindeer-nose", cx: "55", cy: "40.5", r: "4.3", fill: "#ff4b5c" }),
             mk("circle", { cx: "53.6", cy: "39.1", r: "1.3", fill: "#ffd4d9" }),
             // hooves gripping the card top
@@ -1518,20 +1546,43 @@
         return wrap;
     }
 
+    let sidebarTabEls = new Map();
+    let sidebarUserCountEl = null;
+
+    function updateSidebarCounts() {
+        if (!panel || !panel.isConnected) return;
+        for (const [, view, , , count] of IG_TABS) {
+            const tab = sidebarTabEls.get(view);
+            if (!tab) continue;
+            tab.classList.toggle("on", panelView === view);
+            const cntEl = tab.querySelector(".ig-count");
+            if (cntEl) {
+                let n = ""; try { n = count(); } catch { }
+                cntEl.textContent = n !== "" ? String(n) : "";
+            }
+        }
+        if (sidebarUserCountEl) {
+            const running = [...plugins.values()].filter(p => p.status === "ok").length;
+            sidebarUserCountEl.lastChild.nodeValue = " · " + running + "/" + plugins.size + " on";
+        }
+    }
+
     function igWindow(content) {
         const xmas = isXmasOn();
         const brand = xmas
             ? h("div", { class: "ig-brand" }, buildSantaHat(), h("i"), "bee", h("b", null, "cord"))
             : h("div", { class: "ig-brand" }, h("i"), "bee", h("b", null, "cord"));
         const side = h("div", { class: "ig-side" }, brand);
+        sidebarTabEls = new Map();
         let sec = null;
         for (const [section, view, label, icon, count] of IG_TABS) {
             if (section !== sec) { if (sec) side.append(h("div", { class: "ig-gap" })); side.append(h("div", { class: "ig-sec" }, section)); sec = section; }
             let n = ""; try { n = count(); } catch { }
             const tab = h("div", { class: "ig-tab" + (panelView === view ? " on" : ""), role: "button", tabindex: "0" },
-                svgIcon(icon()), h("span", null, label), n !== "" ? h("span", { class: "ig-count" }, String(n)) : null);
+                svgIcon(icon()), h("span", null, label), h("span", { class: "ig-count" }, n !== "" ? String(n) : ""));
             tab.addEventListener("click", () => { if (panelView !== view) { animateNext = false; openPanel(panelLeft, view); } });
             tab.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); tab.click(); } });
+            sidebarTabEls.set(view, tab);
             side.append(tab);
         }
         const running = [...plugins.values()].filter(p => p.status === "ok").length;
@@ -1541,7 +1592,8 @@
         let uname = "beecord";
         try { const n = document.querySelector('[class*="panels"] [class*="nameTag"] [class*="title"], [class*="panelTitleContainer"]'); if (n && n.textContent.trim()) uname = n.textContent.trim(); } catch { }
         if (xmas) side.append(buildReindeer());
-        side.append(h("div", { class: "ig-user" }, ava, h("div", { class: "ig-utxt" }, h("b", null, uname), h("small", null, h("em", null, "user"), " · " + running + "/" + plugins.size + " on"))));
+        sidebarUserCountEl = h("small", null, h("em", null, "user"), " · " + running + "/" + plugins.size + " on");
+        side.append(h("div", { class: "ig-user" }, ava, h("div", { class: "ig-utxt" }, h("b", null, uname), sidebarUserCountEl)));
         side.append(buildVersionBadge());
         const stars = h("canvas", { class: "ig-stars" });
         const kids = [stars, side, h("div", { class: "ig-content" }, content)];
@@ -1556,9 +1608,9 @@
         return win;
     }
 
-    // gentle falling snow across the whole panel (soft flakes + occasional tiny 6-point crystal)
+    // gentle falling snow across the whole panel (soft flakes + occasional tiny 6-point crystal, capped ~30fps)
     function startSnow(canvas) {
-        const flakes = Array.from({ length: 48 }, (_, i) => ({
+        const flakes = Array.from({ length: 42 }, (_, i) => ({
             x: Math.random(),
             y: Math.random(),
             r: i % 6 === 0 ? (2.6 + Math.random() * 1.4) : (1.0 + Math.random() * 1.7),
@@ -1589,7 +1641,7 @@
             ctx.restore();
         };
         const renderStatic = () => {
-            const dpr = Math.min(2, window.devicePixelRatio || 1), w = canvas.clientWidth, hgt = canvas.clientHeight;
+            const dpr = Math.min(1.5, window.devicePixelRatio || 1), w = canvas.clientWidth, hgt = canvas.clientHeight;
             if (!w || !hgt) return;
             canvas.width = Math.round(w * dpr); canvas.height = Math.round(hgt * dpr);
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1602,9 +1654,9 @@
         };
         const frame = now => {
             if (!canvas.isConnected) { cancelAnimationFrame(raf); raf = 0; return; }
-            if (document.hidden) { last = now; raf = requestAnimationFrame(frame); return; }
-            const dt = Math.min(0.05, (now - last) / 1000); last = now;
-            const dpr = Math.min(2, window.devicePixelRatio || 1), w = canvas.clientWidth, hgt = canvas.clientHeight;
+            if (document.hidden || now - last < 32) { if (document.hidden) last = now; raf = requestAnimationFrame(frame); return; }
+            const dt = Math.min(0.06, (now - last) / 1000); last = now;
+            const dpr = Math.min(1.5, window.devicePixelRatio || 1), w = canvas.clientWidth, hgt = canvas.clientHeight;
             if (w && hgt) {
                 if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(hgt * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(hgt * dpr); }
                 ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1631,18 +1683,18 @@
         else setTimeout(renderStatic, 0);
     }
 
-    // twinkling stars + occasional meteor (port of celestial's Stars widget, 70 stars, 30% accent tinted)
+    // twinkling stars + occasional meteor (port of celestial's Stars widget, 70 stars, 30% accent tinted, capped ~30fps)
     function startStars(canvas) {
         const rnd = (() => { let s = 0x5EED; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); })();
-        const stars = Array.from({ length: 70 }, () => ({ x: rnd(), y: rnd(), r: 0.55 + rnd() * 0.75, sp: 0.6 + rnd() * 1.8, ph: rnd() * 6.283, tint: rnd() < 0.3, gold: rnd() < 0.14, glint: rnd() < 0.08 }));
+        const stars = Array.from({ length: 65 }, () => ({ x: rnd(), y: rnd(), r: 0.55 + rnd() * 0.75, sp: 0.6 + rnd() * 1.8, ph: rnd() * 6.283, tint: rnd() < 0.3, gold: rnd() < 0.14, glint: rnd() < 0.08 }));
         let meteor = null, nextMeteor = 1.5, last = performance.now(), raf = 0;
         const ctx = canvas.getContext("2d");
         const frame = now => {
             if (!canvas.isConnected) { cancelAnimationFrame(raf); raf = 0; return; }
             // While Discord is hidden/minimized, keep the loop alive but do no drawing (saves GPU/CPU).
-            if (document.hidden) { last = now; raf = requestAnimationFrame(frame); return; }
-            const dt = Math.min(0.05, (now - last) / 1000); last = now;
-            const dpr = Math.min(2, window.devicePixelRatio || 1), w = canvas.clientWidth, hgt = canvas.clientHeight;
+            if (document.hidden || now - last < 32) { if (document.hidden) last = now; raf = requestAnimationFrame(frame); return; }
+            const dt = Math.min(0.06, (now - last) / 1000); last = now;
+            const dpr = Math.min(1.5, window.devicePixelRatio || 1), w = canvas.clientWidth, hgt = canvas.clientHeight;
             if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(hgt * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(hgt * dpr); }
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
             ctx.clearRect(0, 0, w, hgt);
@@ -1736,15 +1788,32 @@
         return h("span", { class: "fc-status " + cls, title: cls === "bad" ? st : "" }, h("i"), txt);
     }
 
-    function pluginRow(rec) {
-        let opts = [];
-        if (typeof rec.def.options === "function") {
-            try { opts = rec.def.options(rec.api) || []; }
-            catch (e) { opts = [note("Options error: " + (e && e.message || e))]; }
+    function updatePluginSummary() {
+        if (!panel || panelView !== "plugins") return;
+        const list = [...plugins.values()];
+        const running = list.filter(p => p.status === "ok").length;
+        const sub = panel.querySelector(".fc-top .fc-sub");
+        if (sub) sub.textContent = list.length ? list.length + " installed, " + running + " running" : "Nothing installed yet";
+        const catStats = new Map();
+        for (const p of list) {
+            const c = categoryOf(p);
+            const cur = catStats.get(c) || { on: 0, total: 0 };
+            cur.total++;
+            if (isEnabled(p)) cur.on++;
+            catStats.set(c, cur);
         }
-        const isOpen = opts.length > 0 && openRows.has(rec.id);
+        for (const g of panel.querySelectorAll(".fc-group[data-cat]")) {
+            const em = g.querySelector("em");
+            const st = catStats.get(g.getAttribute("data-cat"));
+            if (em && st) em.textContent = st.on + "/" + st.total + " on";
+        }
+        updateSidebarCounts();
+    }
+
+    function pluginRow(rec) {
+        const hasOpts = typeof rec.def.options === "function";
         const initials = rec.name.split(/\s+/).filter(w => /[a-z0-9]/i.test(w)).slice(0, 2).map(w => w[0].toUpperCase()).join("") || "?";
-        const row = h("div", { class: "fc-item" + (isOpen ? " open" : ""), "data-q": (rec.name + " " + rec.description + " " + rec.file).toLowerCase() },
+        const row = h("div", { class: "fc-item", "data-pid": rec.id, "data-q": (rec.name + " " + rec.description + " " + rec.file).toLowerCase() },
             h("div", { class: "fc-head" },
                 h("div", { class: "fc-tile", style: "--h:" + hueOf(rec.id) }, initials),
                 h("div", { class: "fc-title" },
@@ -1753,14 +1822,42 @@
                         rec.version ? h("span", { class: "fc-ver" }, "v" + rec.version) : null,
                         statusEl(rec)),
                     h("div", { class: "fc-desc" }, rec.description)),
-                toggle(isEnabled(rec), v => { setEnabled(rec, v); lastSig = sig(); animateNext = false; refreshPanel(); }))
+                toggle(isEnabled(rec), v => {
+                    setEnabled(rec, v);
+                    lastSig = sig();
+                    const st = row.querySelector(".fc-status");
+                    if (st) st.replaceWith(statusEl(rec));
+                    updatePluginSummary();
+                }))
         );
         const foot = h("div", { class: "fc-foot" },
             rec.author ? h("span", null, "by " + rec.author) : null,
             h("code", null, rec.file));
-        if (opts.length) {
-            const more = h("button", { type: "button", class: "fc-morebtn", "aria-expanded": String(isOpen) }, "Settings", svgIcon(ICO.chevron));
+        let more = null, optWrap = null, optsBox = null, optsBuilt = false;
+        const mountOpts = () => {
+            if (optsBuilt) return true;
+            optsBuilt = true;
+            let opts = [];
+            try { opts = rec.def.options(rec.api) || []; }
+            catch (e) { opts = [note("Options error: " + (e && e.message || e))]; }
+            if (!opts.length) {
+                if (more) more.remove();
+                if (optWrap) optWrap.remove();
+                row.classList.remove("open");
+                openRows.delete(rec.id);
+                return false;
+            }
+            optsBox.replaceChildren(...opts);
+            return true;
+        };
+        if (hasOpts) {
+            const wantOpen = openRows.has(rec.id);
+            more = h("button", { type: "button", class: "fc-morebtn", "aria-expanded": String(wantOpen) }, "Settings", svgIcon(ICO.chevron));
+            optsBox = h("div", { class: "fc-opts" });
+            optWrap = h("div", { class: "fc-optwrap" }, h("div", { class: "fc-optin" }, optsBox));
+            if (wantOpen && mountOpts()) row.classList.add("open");
             more.addEventListener("click", () => {
+                if (!optsBuilt && !mountOpts()) return;
                 const o = row.classList.toggle("open");
                 more.setAttribute("aria-expanded", String(o));
                 if (o) openRows.add(rec.id); else openRows.delete(rec.id);
@@ -1768,7 +1865,7 @@
             foot.append(more);
         }
         row.append(foot);
-        if (opts.length) row.append(h("div", { class: "fc-optwrap" }, h("div", { class: "fc-optin" }, h("div", { class: "fc-opts" }, opts))));
+        if (optWrap && optWrap.isConnected !== false) row.append(optWrap);
         return row;
     }
 
@@ -2182,7 +2279,7 @@
         function render() {
             rows.replaceChildren();
             const needle = q();
-            let shown = 0;
+            const matched = [];
 
             for (const item of allItems) {
                 const e = item.e;
@@ -2191,12 +2288,28 @@
                     const haystack = ((e.name || "") + " " + (e.where || "") + " " + (e.content || "") + " " + (e.note || "") + " " + (e.tag || "")).toLowerCase();
                     if (!haystack.includes(needle)) continue;
                 }
-                if (shown >= LIMIT) break;
-                rows.append(entryRow(item, shown));
-                shown++;
+                matched.push(item);
+                if (matched.length >= 500) break;
             }
 
-            const none = !shown;
+            const BATCH = 40;
+            let cursor = 0;
+            let moreBtn = null;
+            const appendBatch = () => {
+                if (moreBtn) { moreBtn.remove(); moreBtn = null; }
+                const frag = document.createDocumentFragment();
+                const end = Math.min(matched.length, cursor + BATCH);
+                for (; cursor < end; cursor++) frag.append(entryRow(matched[cursor], Math.min(cursor, 12)));
+                rows.append(frag);
+                if (cursor < matched.length) {
+                    moreBtn = btn("Load " + Math.min(BATCH, matched.length - cursor) + " more (" + (matched.length - cursor) + " left)", ICO.chevron, appendBatch, true);
+                    moreBtn.style.cssText = "margin:8px auto 4px;align-self:center";
+                    rows.append(moreBtn);
+                }
+            };
+            appendBatch();
+
+            const none = !matched.length;
             if (none) {
                 if (needle) {
                     emptyTitle.textContent = "No matching logs";
@@ -2662,10 +2775,14 @@
         return null;
     }
 
-    function positionPanel() {
+    let lastPosSig = "";
+    function positionPanel(force) {
         if (!panel) return;
+        const winSig = window.innerWidth + "x" + window.innerHeight + ":" + (sidebarEl ? 1 : 0);
+        if (!force && winSig === lastPosSig && panel.style.left) return;
         const g = settingsRegion();
         if (!g) return;
+        lastPosSig = winSig;
         panelLeft = Math.round(g.left);   // viewport left, for close/resize logic
         // position:fixed is resolved against the nearest transformed ancestor (Discord's settings modal),
         // not the viewport — so convert our viewport target rect into offsets from that containing block.
@@ -2697,35 +2814,53 @@
         } catch { return document.body; }
     }
 
+    function buildViewEl() {
+        return panelView === "credits" ? buildCredits() : panelView === "logs" ? buildLogs() : panelView === "themes" ? buildThemes()
+            : panelView === "status" ? buildStatus() : buildPanel();
+    }
+
     function openPanel(left, view) {
         ensureStyle();
-        closePanel(true);
         panelLeft = typeof left === "number" ? left : 0;
         if (view) panelView = view;
-        panel = panelView === "credits" ? buildCredits() : panelView === "logs" ? buildLogs() : panelView === "themes" ? buildThemes()
-            : panelView === "status" ? buildStatus() : buildPanel();
+        const xmasNow = isXmasOn();
+        const existingWin = panel && panel.isConnected ? panel.querySelector(".ig-window") : null;
+        const canReuse = existingWin && (!!existingWin.querySelector(".ig-snow") === xmasNow);
+        const built = buildViewEl();
+        const page = built.querySelector(":scope > .fc-wrap");
+        if (canReuse && page) {
+            const contentBox = existingWin.querySelector(".ig-content");
+            if (contentBox) {
+                contentBox.replaceChildren(page);
+                contentBox.scrollTop = 0;
+            }
+            updateSidebarCounts();
+            markTabs();
+            positionPanel(false);
+            animateNext = true;
+            return;
+        }
+        closePanel(true);
+        panel = built;
         // wrap the page in the imgui window (sidebar + starfield); the close button stays on the panel
-        const page = panel.querySelector(":scope > .fc-wrap");
         if (page) {
             const win = igWindow(page);
             const close = panel.querySelector(":scope > .fc-close");
             if (close) win.append(close);
             panel.append(win);
         }
-        positionPanel();
         if (animateNext) {
-            panel.querySelectorAll(".fc-item, .fc-fact, .fc-social, .fc-project, .fc-fine").forEach((el, i) => el.style.setProperty("--i", String(Math.min(i, 14))));
             panel.classList.add("bc-anim");
         }
         animateNext = true;
         panelHost().append(panel);   // inside Discord's settings view, so its focus-trap doesn't steal focus from our inputs
         markTabs();
-        // re-measure once it's in the DOM and again next frame, so it snaps to the content box immediately
-        positionPanel();
-        requestAnimationFrame(() => { if (panel) positionPanel(); });
+        positionPanel(true);
+        requestAnimationFrame(() => { if (panel) positionPanel(true); });
     }
 
     function closePanel(keepTab) {
+        lastPosSig = "";
         if (panel) { panel.remove(); panel = null; }
         if (!keepTab) markTabs();
     }
@@ -3040,17 +3175,16 @@
     }
 
     function tick() {
+        if (document.hidden) return;
         try { ensureTab(); } catch { }
         // if Discord re-rendered the settings view and dropped our panel, put it back
-        try { if (panel && !panel.isConnected) { panelHost().append(panel); markTabs(); } } catch { }
-        // keep the panel aligned to the settings content box as Discord's layout settles or changes
-        try { if (panel && panel.isConnected) positionPanel(); } catch { }
+        try { if (panel && !panel.isConnected) { panelHost().append(panel); markTabs(); positionPanel(true); } } catch { }
     }
 
     let tabTimer = null;
     new MutationObserver(() => {
-        if (tabTimer) return;
-        tabTimer = setTimeout(() => { tabTimer = null; tick(); }, 300);
+        if (tabTimer || document.hidden) return;
+        tabTimer = setTimeout(() => { tabTimer = null; tick(); }, 450);
     }).observe(document.documentElement, { childList: true, subtree: true });
 
     // clicking another settings entry, pressing Esc, or resizing
@@ -3061,9 +3195,14 @@
         if (t.closest('[role="tab"]') || (panelLeft > 0 && sidebarEl && sidebarEl.contains(t))) closePanel();
     }, true);
     document.addEventListener("keydown", e => {
-        if (e.key === "Escape" && panel) { e.stopPropagation(); e.preventDefault(); closePanel(); }
+        if (!panel) return;
+        if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); closePanel(); return; }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f" && panelView === "plugins") {
+            const search = panel.querySelector(".fc-search");
+            if (search) { e.preventDefault(); e.stopPropagation(); search.focus(); search.select(); }
+        }
     }, true);
-    window.addEventListener("resize", () => { if (panel) positionPanel(); });
+    window.addEventListener("resize", () => { if (panel) positionPanel(true); });
 
     // ---------- public API ----------
     window.beecord = {
@@ -3198,8 +3337,9 @@
             } catch { return null; }
         };
         const scan = () => {
+            if (document.hidden) return;
             const r = reg(); const bee = beecordUsers();
-            for (const el of document.querySelectorAll('[class*="username_"]')) {
+            for (const el of document.querySelectorAll('[id^="chat-messages-"] [class*="username_"]')) {
                 const aid = authorId(el);
                 if (el.__bcAuthor === aid) continue;
                 el.__bcAuthor = aid;

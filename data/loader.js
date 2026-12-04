@@ -17,8 +17,13 @@ const logFile = fs.existsSync(logsDir) ? path.join(logsDir, "log.txt") : path.jo
 const pluginsDir = fs.existsSync(path.join(beecordDir, "plugins"))
     ? path.join(beecordDir, "plugins")
     : path.join(__dirname, "plugins");
-const log = m => { try { fs.appendFileSync(logFile, new Date().toLocaleTimeString() + "  " + m + "\n"); } catch { } };
 try { fs.writeFileSync(logFile, ""); } catch { }
+let logStream = null;
+try { logStream = fs.createWriteStream(logFile, { flags: "a" }); } catch { }
+const log = m => {
+    const line = new Date().toLocaleTimeString() + "  " + m + "\n";
+    try { if (logStream && !logStream.destroyed) logStream.write(line); else fs.appendFile(logFile, line, () => { }); } catch { }
+};
 try { fs.mkdirSync(pluginsDir, { recursive: true }); } catch { }
 log("loader started");
 
@@ -42,37 +47,51 @@ function listPlugins(dir = pluginsDir, prefix = "") {
     }
 }
 
-// Runs every plugin file inside the page. A broken plugin can't break the others.
+// Runs every plugin file inside the page in parallel-read batches. A broken plugin can't break the others.
 let scanning = false;
+function wrapPluginCode(f, code) {
+    const name = JSON.stringify(f);
+    return `(function(){\n` +
+        `const beecord = window.beecord || window.blxstncord;\n` +
+        `const blxstncord = beecord;\n` +
+        `if (!beecord) return;\n` +
+        `beecord.__file = ${name};\n` +
+        `try {\n${code}\n} catch(e) {\n` +
+        `  beecord.__pluginError(${name}, e);\n` +
+        `} finally {\n` +
+        `  beecord.__file = null;\n` +
+        `}\n` +
+        `})();`;
+}
 async function injectPlugins(wc) {
     if (scanning || wc.isDestroyed()) return;
     scanning = true;
     try {
         const files = listPlugins();
         log("plugin files found: " + (files.join(", ") || "none"));
-        for (const f of files) {
+        const entries = await Promise.all(files.map(async f => {
+            try { return { f, code: await fs.promises.readFile(path.join(pluginsDir, f), "utf8") }; }
+            catch (e) { log("cannot read " + f + ": " + e); return null; }
+        }));
+        const valid = entries.filter(Boolean);
+        const BATCH = 14;
+        for (let i = 0; i < valid.length; i += BATCH) {
             if (wc.isDestroyed()) return;
-            let code;
-            try { code = fs.readFileSync(path.join(pluginsDir, f), "utf8"); }
-            catch (e) { log("cannot read " + f + ": " + e); continue; }
-            const name = JSON.stringify(f);
-            const wrapped =
-                `(function(){\n` +
-                `const beecord = window.beecord || window.blxstncord;\n` +
-                `const blxstncord = beecord;\n` +
-                `if (!beecord) return;\n` +
-                `beecord.__file = ${name};\n` +
-                `try {\n${code}\n} catch(e) {\n` +
-                `  beecord.__pluginError(${name}, e);\n` +
-                `} finally {\n` +
-                `  beecord.__file = null;\n` +
-                `}\n` +
-                `})();`;
+            const chunk = valid.slice(i, i + BATCH);
+            const joined = chunk.map(x => wrapPluginCode(x.f, x.code)).join("\n");
             try {
-                await wc.executeJavaScript(wrapped);
-            } catch (e) {
-                log("plugin " + f + " failed to parse/run: " + e);
-                await wc.executeJavaScript(`(window.beecord||window.blxstncord)&&(window.beecord||window.blxstncord).__pluginError(${name},${JSON.stringify(String(e && e.message || e))})`).catch(() => { });
+                await wc.executeJavaScript(joined);
+            } catch {
+                // fallback to per-file execution if one file in the batch has a parse error
+                for (const item of chunk) {
+                    if (wc.isDestroyed()) return;
+                    try {
+                        await wc.executeJavaScript(wrapPluginCode(item.f, item.code));
+                    } catch (e) {
+                        log("plugin " + item.f + " failed to parse/run: " + e);
+                        await wc.executeJavaScript(`(window.beecord||window.blxstncord)&&(window.beecord||window.blxstncord).__pluginError(${JSON.stringify(item.f)},${JSON.stringify(String(e && e.message || e))})`).catch(() => { });
+                    }
+                }
             }
         }
         if (!wc.isDestroyed()) {
@@ -202,7 +221,12 @@ function mediaCommand(wc, msg) {
     catch (e) { log("media: cannot write command: " + e.message); }
 }
 
-// ---------- disk log persistence ----------
+// ---------- disk log persistence (cached + debounced async writes) ----------
+const logsCache = {};
+const logWriteTimers = new Map();
+const logTextQueues = new Map();
+const logTextTimers = new Map();
+
 function getCategoryFiles(cat) {
     cat = (cat || "").toLowerCase();
     if (cat.includes("server") || cat === "servers") cat = "servers";
@@ -215,37 +239,59 @@ function getCategoryFiles(cat) {
     return { category: cat, jsonFile, humanLogFile };
 }
 
+function getCategoryList(category) {
+    if (Array.isArray(logsCache[category])) return logsCache[category];
+    const { jsonFile } = getCategoryFiles(category);
+    let list = [];
+    try {
+        if (fs.existsSync(jsonFile)) {
+            const parsed = JSON.parse(fs.readFileSync(jsonFile, "utf8"));
+            if (Array.isArray(parsed)) list = parsed;
+        }
+    } catch { list = []; }
+    logsCache[category] = list;
+    return list;
+}
+
+function scheduleLogJsonWrite(category) {
+    const prev = logWriteTimers.get(category);
+    if (prev) clearTimeout(prev);
+    logWriteTimers.set(category, setTimeout(() => {
+        logWriteTimers.delete(category);
+        const { jsonFile } = getCategoryFiles(category);
+        const list = logsCache[category] || [];
+        fs.promises.writeFile(jsonFile, JSON.stringify(list), "utf8").catch(e => log("disk log json error: " + e.message));
+    }, 500));
+}
+
+function queueLogTextAppend(category, text) {
+    logTextQueues.set(category, (logTextQueues.get(category) || "") + text);
+    if (logTextTimers.has(category)) return;
+    logTextTimers.set(category, setTimeout(() => {
+        logTextTimers.delete(category);
+        const buf = logTextQueues.get(category);
+        logTextQueues.delete(category);
+        if (!buf) return;
+        const { humanLogFile } = getCategoryFiles(category);
+        fs.promises.appendFile(humanLogFile, buf, "utf8").catch(e => log("disk log text error: " + e.message));
+    }, 400));
+}
+
 function loadAllLogsFromDisk() {
     const cats = ["servers", "dms", "friends"];
     const out = {};
-    for (const c of cats) {
-        const file = path.join(logsDir, c + ".json");
-        try {
-            if (fs.existsSync(file)) {
-                const data = JSON.parse(fs.readFileSync(file, "utf8"));
-                out[c] = Array.isArray(data) ? data : [];
-            } else {
-                out[c] = [];
-            }
-        } catch (e) {
-            out[c] = [];
-        }
-    }
+    for (const c of cats) out[c] = getCategoryList(c).slice();
     return out;
 }
 
 function saveLogEntryToDisk(item) {
     if (!item || !item.id) return;
-    const { category, jsonFile, humanLogFile } = getCategoryFiles(item.category || (item.guild ? "servers" : (item.kind ? "friends" : "dms")));
+    const { category } = getCategoryFiles(item.category || (item.guild ? "servers" : (item.kind ? "friends" : "dms")));
     item.category = category;
 
-    // 1. JSON database
+    // 1. JSON database (in-memory update + debounced async write)
     try {
-        let list = [];
-        if (fs.existsSync(jsonFile)) {
-            try { list = JSON.parse(fs.readFileSync(jsonFile, "utf8")); } catch { list = []; }
-        }
-        if (!Array.isArray(list)) list = [];
+        const list = getCategoryList(category);
         const idx = list.findIndex(x => x.id === item.id);
         if (idx >= 0) {
             list[idx] = Object.assign({}, list[idx], item);
@@ -253,12 +299,12 @@ function saveLogEntryToDisk(item) {
             list.unshift(item);
             if (list.length > 2500) list.pop();
         }
-        fs.writeFileSync(jsonFile, JSON.stringify(list, null, 2), "utf8");
+        scheduleLogJsonWrite(category);
     } catch (e) {
         log("disk log json error: " + e.message);
     }
 
-    // 2. Human-readable text log
+    // 2. Human-readable text log (queued async append)
     try {
         const timeStr = new Date(item.deleted || item.ts || Date.now()).toLocaleString();
         let text = "";
@@ -276,7 +322,7 @@ function saveLogEntryToDisk(item) {
             text += "\n";
         }
         text += "--------------------------------------------------------------------------------\n";
-        fs.appendFileSync(humanLogFile, text, "utf8");
+        queueLogTextAppend(category, text);
     } catch (e) {
         log("disk log text error: " + e.message);
     }
@@ -286,16 +332,12 @@ function removeLogEntryFromDisk(category, id) {
     if (!id) return;
     const cats = category && category !== "all" ? [category] : ["servers", "dms", "friends"];
     for (const c of cats) {
-        const { jsonFile } = getCategoryFiles(c);
-        if (!fs.existsSync(jsonFile)) continue;
         try {
-            let list = JSON.parse(fs.readFileSync(jsonFile, "utf8"));
-            if (Array.isArray(list)) {
-                const prev = list.length;
-                list = list.filter(x => x.id !== id);
-                if (list.length !== prev) {
-                    fs.writeFileSync(jsonFile, JSON.stringify(list, null, 2), "utf8");
-                }
+            const list = getCategoryList(c);
+            const next = list.filter(x => x.id !== id);
+            if (next.length !== list.length) {
+                logsCache[c] = next;
+                scheduleLogJsonWrite(c);
             }
         } catch (e) {
             log("disk remove error: " + e.message);
@@ -307,10 +349,10 @@ function clearCategoryFromDisk(category) {
     const cats = (!category || category === "all") ? ["servers", "dms", "friends"] : [category];
     const timestamp = new Date().toLocaleString();
     for (const c of cats) {
-        const { jsonFile, humanLogFile } = getCategoryFiles(c);
         try {
-            fs.writeFileSync(jsonFile, "[]", "utf8");
-            fs.appendFileSync(humanLogFile, `\n[${timestamp}] --- LOG CATEGORY CLEARED: ${c.toUpperCase()} ---\n\n`, "utf8");
+            logsCache[c] = [];
+            scheduleLogJsonWrite(c);
+            queueLogTextAppend(c, `\n[${timestamp}] --- LOG CATEGORY CLEARED: ${c.toUpperCase()} ---\n\n`);
             log("cleared disk logs for " + c);
         } catch (e) {
             log("disk clear error for " + c + ": " + e.message);
@@ -318,11 +360,14 @@ function clearCategoryFromDisk(category) {
     }
 }
 
-// ---------- disk config & folders persistence ----------
+// ---------- disk config & folders persistence (debounced async writes) ----------
 const configFile = path.join(beecordDir, "config.json");
 const foldersFile = path.join(beecordDir, "data", "folders.json");
+let pendingConfigData = null, configWriteTimer = null;
+let pendingFoldersData = null, foldersWriteTimer = null;
 
 function loadDiskConfig() {
+    if (pendingConfigData) return pendingConfigData;
     try {
         if (fs.existsSync(configFile)) return JSON.parse(fs.readFileSync(configFile, "utf8"));
     } catch (e) { log("cannot read config.json: " + e); }
@@ -330,12 +375,17 @@ function loadDiskConfig() {
 }
 
 function saveDiskConfig(data) {
-    try {
-        fs.writeFileSync(configFile, JSON.stringify(data, null, 2), "utf8");
-    } catch (e) { log("cannot write config.json: " + e); }
+    pendingConfigData = data;
+    if (configWriteTimer) clearTimeout(configWriteTimer);
+    configWriteTimer = setTimeout(() => {
+        configWriteTimer = null;
+        const snap = pendingConfigData;
+        if (snap) fs.promises.writeFile(configFile, JSON.stringify(snap, null, 2), "utf8").catch(e => log("cannot write config.json: " + e));
+    }, 200);
 }
 
 function loadDiskFolders() {
+    if (pendingFoldersData) return pendingFoldersData;
     try {
         if (fs.existsSync(foldersFile)) return JSON.parse(fs.readFileSync(foldersFile, "utf8"));
     } catch (e) { log("cannot read folders.json: " + e); }
@@ -343,9 +393,36 @@ function loadDiskFolders() {
 }
 
 function saveDiskFolders(data) {
-    try {
-        fs.writeFileSync(foldersFile, JSON.stringify(data, null, 2), "utf8");
-    } catch (e) { log("cannot write folders.json: " + e); }
+    pendingFoldersData = data;
+    if (foldersWriteTimer) clearTimeout(foldersWriteTimer);
+    foldersWriteTimer = setTimeout(() => {
+        foldersWriteTimer = null;
+        const snap = pendingFoldersData;
+        if (snap) fs.promises.writeFile(foldersFile, JSON.stringify(snap, null, 2), "utf8").catch(e => log("cannot write folders.json: " + e));
+    }, 200);
+}
+
+function flushPendingDiskWrites() {
+    for (const [cat, t] of logWriteTimers) {
+        clearTimeout(t);
+        try { fs.writeFileSync(getCategoryFiles(cat).jsonFile, JSON.stringify(logsCache[cat] || []), "utf8"); } catch { }
+    }
+    logWriteTimers.clear();
+    for (const [cat, t] of logTextTimers) {
+        clearTimeout(t);
+        const buf = logTextQueues.get(cat);
+        if (buf) { try { fs.appendFileSync(getCategoryFiles(cat).humanLogFile, buf, "utf8"); } catch { } }
+    }
+    logTextTimers.clear();
+    logTextQueues.clear();
+    if (configWriteTimer && pendingConfigData) {
+        clearTimeout(configWriteTimer); configWriteTimer = null;
+        try { fs.writeFileSync(configFile, JSON.stringify(pendingConfigData, null, 2), "utf8"); } catch { }
+    }
+    if (foldersWriteTimer && pendingFoldersData) {
+        clearTimeout(foldersWriteTimer); foldersWriteTimer = null;
+        try { fs.writeFileSync(foldersFile, JSON.stringify(pendingFoldersData, null, 2), "utf8"); } catch { }
+    }
 }
 
 // the shared ranks registry (distributed by the repo auto-updater; read-only on clients)
@@ -829,7 +906,7 @@ function replyTo(wc, detail) {
     wc.executeJavaScript(`window.dispatchEvent(new CustomEvent("beecord-core",{detail:${JSON.stringify(detail)}}));`).catch(() => { });
 }
 
-app.on("will-quit", mediaStopProc);
+app.on("will-quit", () => { mediaStopProc(); flushPendingDiskWrites(); try { if (logStream) logStream.end(); } catch { } });
 
 app.on("browser-window-created", (_event, win) => {
     pages.add(win.webContents);

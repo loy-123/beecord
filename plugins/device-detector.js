@@ -504,7 +504,14 @@ let blxDevScan = null;
             return m ? m[1] : null;
         }
 
-        const idOf = (svg, el) => idFromImg(svg) || idFromFiber(el) || (el !== svg ? idFromFiber(svg) : null);
+        const idOf = (svg, el) => {
+            const img = svg.querySelector("img[src]");
+            const src = img ? img.src : "";
+            if (svg.__blxUid && svg.__blxImg === src) return svg.__blxUid;
+            const uid = idFromImg(svg) || idFromFiber(el) || (el !== svg ? idFromFiber(svg) : null);
+            if (uid) { svg.__blxUid = uid; svg.__blxImg = src; }
+            return uid;
+        };
 
         // ============================ Visual Badge Styles ============================
         api.addStyle(`
@@ -630,7 +637,7 @@ let blxDevScan = null;
 
         // ============================ Scanner ============================
         function scan() {
-            if (stopped) return;
+            if (stopped || document.hidden) return;
             const alive = new Set();
             let total = 0, noId = 0, on = 0, hid = 0, off = 0, nodot = 0;
 
@@ -653,18 +660,24 @@ let blxDevScan = null;
 
             // 2. Avatars WITHOUT any status dot (offline members in member list, DM list)
             if (getS("noDot", true)) {
-                for (const fo of document.querySelectorAll("foreignObject")) {
-                    const svg = fo.ownerSVGElement;
-                    if (!svg || svg.querySelector("foreignObject") !== fo || svg.querySelector(STATUS_SEL) || !svg.closest(LIST_CTX) || svg.closest(NOT_CTX)) continue;
-                    const id = idOf(svg, svg);
-                    if (!id) continue;
-                    const inf = info(id);
-                    if (!inf) continue;
-                    const box = boxOfAvatar(fo);
-                    if (!box) continue;
-                    alive.add(paint(svg, null, box, inf));
-                    nodot++;
-                    if (inf.mode === "online") on++; else if (inf.mode === "hidden") hid++; else off++;
+                const seenFo = new Set();
+                for (const ctx of document.querySelectorAll(LIST_CTX)) {
+                    if (ctx.closest(NOT_CTX)) continue;
+                    for (const fo of ctx.querySelectorAll("foreignObject")) {
+                        if (seenFo.has(fo)) continue;
+                        seenFo.add(fo);
+                        const svg = fo.ownerSVGElement;
+                        if (!svg || svg.querySelector("foreignObject") !== fo || svg.querySelector(STATUS_SEL)) continue;
+                        const id = idOf(svg, svg);
+                        if (!id) continue;
+                        const inf = info(id);
+                        if (!inf) continue;
+                        const box = boxOfAvatar(fo);
+                        if (!box) continue;
+                        alive.add(paint(svg, null, box, inf));
+                        nodot++;
+                        if (inf.mode === "online") on++; else if (inf.mode === "hidden") hid++; else off++;
+                    }
                 }
             }
 
@@ -687,6 +700,7 @@ let blxDevScan = null;
         api.dom.observe(schedule, { throttle: 250 });   // shared core watcher
 
         const iv = setInterval(() => {
+            if (document.hidden) return;
             const old = Date.now() - REVEAL_MS * 2;
             for (const [id, ts] of activity) if (ts < old) activity.delete(id);
             if (popped.size > 3000) popped.clear();
