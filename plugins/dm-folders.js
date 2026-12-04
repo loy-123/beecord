@@ -171,6 +171,14 @@
                 <svg viewBox="0 0 24 24">
                     <path fill="currentColor" d="M16.59 8.59L12 13.17 7.41 8.59 6 10l6 6 6-6z"/>
                 </svg>`,
+            arrowUp: `
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor">
+                    <path d="M12 4l-6 6 1.41 1.41L11 7.83V20h2V7.83l3.59 3.58L18 10z"/>
+                </svg>`,
+            arrowDown: `
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor">
+                    <path d="M12 20l6-6-1.41-1.41L13 16.17V4h-2v12.17l-3.59-3.58L6 14z"/>
+                </svg>`,
             settings: `
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
                     <path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/>
@@ -338,6 +346,11 @@
             .bdf-btn-action:hover {
                 color: var(--interactive-active, #ffffff);
                 background: var(--background-modifier-hover, rgba(255, 255, 255, 0.08));
+            }
+            .bdf-btn-action:disabled {
+                opacity: 0.28;
+                cursor: default;
+                pointer-events: none;
             }
             .bdf-btn-action.bdf-action-ungroup:hover {
                 color: #f23f42;
@@ -1066,8 +1079,26 @@
             // Render/update folder blocks in the exact user-defined order
             rootContainer.innerHTML = "";
 
-            for (const folder of state.folders) {
-                if (!folder.channelIds || folder.channelIds.length === 0) continue;
+            const visibleFolders = state.folders.filter(f => f.channelIds && f.channelIds.length > 0);
+
+            function moveFolder(folderId, delta) {
+                const visIdx = visibleFolders.findIndex(f => f.id === folderId);
+                const targetVisIdx = visIdx + delta;
+                if (visIdx === -1 || targetVisIdx < 0 || targetVisIdx >= visibleFolders.length) return;
+                const aIdx = state.folders.indexOf(visibleFolders[visIdx]);
+                const bIdx = state.folders.indexOf(visibleFolders[targetVisIdx]);
+                if (aIdx === -1 || bIdx === -1) return;
+                const tmp = state.folders[aIdx];
+                state.folders[aIdx] = state.folders[bIdx];
+                state.folders[bIdx] = tmp;
+                saveState();
+                reconcileFolders();
+            }
+
+            for (let vIdx = 0; vIdx < visibleFolders.length; vIdx++) {
+                const folder = visibleFolders[vIdx];
+                const isFirst = vIdx === 0;
+                const isLast = vIdx === visibleFolders.length - 1;
 
                 const block = document.createElement("div");
                 block.className = "bdf-folder-block";
@@ -1101,6 +1132,12 @@
                         ${hasUnread && folder.collapsed ? `<span class="bdf-unread-dot" title="New message in folder!"></span>` : ``}
                     </div>
                     <div class="bdf-actions">
+                        <button type="button" class="bdf-btn-action bdf-action-up" title="Move folder up"${isFirst ? " disabled" : ""}>
+                            ${ICONS.arrowUp}
+                        </button>
+                        <button type="button" class="bdf-btn-action bdf-action-down" title="Move folder down"${isLast ? " disabled" : ""}>
+                            ${ICONS.arrowDown}
+                        </button>
                         <button type="button" class="bdf-btn-action bdf-action-edit" title="Edit folder (name / color)">
                             ${ICONS.settings}
                         </button>
@@ -1128,6 +1165,20 @@
                     showFolderModal(folder, false);
                 });
 
+                const upBtn = header.querySelector(".bdf-action-up");
+                if (upBtn) {
+                    upBtn.addEventListener("click", (e) => {
+                        e.stopPropagation();
+                        moveFolder(folder.id, -1);
+                    });
+                }
+                const downBtn = header.querySelector(".bdf-action-down");
+                if (downBtn) {
+                    downBtn.addEventListener("click", (e) => {
+                        e.stopPropagation();
+                        moveFolder(folder.id, 1);
+                    });
+                }
                 const editBtn = header.querySelector(".bdf-action-edit");
                 if (editBtn) {
                     editBtn.addEventListener("click", (e) => {
