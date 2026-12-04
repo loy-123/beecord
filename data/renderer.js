@@ -1588,8 +1588,8 @@
     function igWindow(content) {
         const xmas = isXmasOn();
         const brand = xmas
-            ? h("div", { class: "ig-brand" }, buildSantaHat(), h("i"), "Sky", h("b", null, "cord"))
-            : h("div", { class: "ig-brand" }, h("i"), "Sky", h("b", null, "cord"));
+            ? h("div", { class: "ig-brand" }, buildSantaHat(), h("i"), h("span", null, "Sky", h("b", null, "cord")))
+            : h("div", { class: "ig-brand" }, h("i"), h("span", null, "Sky", h("b", null, "cord")));
         const side = h("div", { class: "ig-side" }, brand);
         sidebarTabEls = new Map();
         let sec = null;
