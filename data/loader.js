@@ -536,48 +536,62 @@ async function pollEvent(wc) {
 }
 // persistent owner-controlled state (message of the day, poll, giveaway, countdown, accent) — polled
 // alongside events and injected as window.__beecordState with a "beecord-state" event when it changes.
-let lastStateJson = "";
+let lastStateJson = "", pollSeq = 0, lastVotedPoll = null;
 async function pollState(wc) {
     const base = ranksServerUrl();
     if (!base || typeof fetch !== "function" || !wc || wc.isDestroyed()) return;
+    const seqAtStart = pollSeq;
     try {
         const res = await fetch(base + "/state?_=" + Date.now(), { cache: "no-store" });
         if (!res.ok) return;
-        const data = await res.json();
-        const js = JSON.stringify(data || {});
+        const data = (await res.json()) || {};
+        if (seqAtStart !== pollSeq) return; // a newer POST /poll/vote just completed while GET /state was in flight
+        if (data.poll && lastVotedPoll && data.poll.id === lastVotedPoll.id && data.poll.open !== false && Number(data.poll.rev || 0) < Number(lastVotedPoll.rev || 0)) {
+            data.poll = lastVotedPoll; // never revert to an older edge-cached KV poll revision
+        } else if (!data.poll && lastVotedPoll) {
+            lastVotedPoll = null;
+        }
+        const js = JSON.stringify(data);
         if (js === lastStateJson) return;
         lastStateJson = js;
         await wc.executeJavaScript(`window.__beecordState=${js};window.dispatchEvent(new CustomEvent("beecord-state"));`).catch(() => { });
     } catch { /* offline / no /state endpoint yet: ignore */ }
 }
+let voteChain = Promise.resolve();
 // client -> server POST for a poll vote / giveaway entry (page can't fetch the 3rd-party origin under CSP)
 function beecordInteract(path, payload) {
     const base = ranksServerUrl();
     if (!base || typeof fetch !== "function") return;
-    try {
-        fetch(base + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })
-            .then(async res => {
-                let d = null;
-                try { d = await res.json(); } catch { }
-                if (res.ok && d && d.poll && eventPollWC && !eventPollWC.isDestroyed()) {
-                    const pJs = JSON.stringify(d.poll);
-                    try {
-                        const prev = lastStateJson ? JSON.parse(lastStateJson) : {};
-                        prev.poll = d.poll;
-                        lastStateJson = JSON.stringify(prev);
-                    } catch { lastStateJson = ""; }
-                    await eventPollWC.executeJavaScript(`window.__beecordState=Object.assign({},window.__beecordState||{},{poll:${pJs}});window.dispatchEvent(new CustomEvent("beecord-state"));`).catch(() => { });
-                    return;
-                }
-                lastStateJson = "";
-                pollState(eventPollWC);
-            }).catch(() => { });
-    } catch { }
+    if (path === "/poll/vote") pollSeq++;
+    const run = async () => {
+        try {
+            const res = await fetch(base + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+            let d = null;
+            try { d = await res.json(); } catch { }
+            if (res.ok && d && d.poll && eventPollWC && !eventPollWC.isDestroyed()) {
+                pollSeq++;
+                lastVotedPoll = d.poll;
+                const pJs = JSON.stringify(d.poll);
+                try {
+                    const prev = lastStateJson ? JSON.parse(lastStateJson) : {};
+                    prev.poll = d.poll;
+                    lastStateJson = JSON.stringify(prev);
+                } catch { lastStateJson = ""; }
+                await eventPollWC.executeJavaScript(`window.__beecordState=Object.assign({},window.__beecordState||{},{poll:${pJs}});window.dispatchEvent(new CustomEvent("beecord-state"));`).catch(() => { });
+                return;
+            }
+            lastStateJson = "";
+            pollState(eventPollWC);
+        } catch { }
+    };
+    if (path === "/poll/vote") voteChain = voteChain.then(run, run);
+    else run();
 }
 function startEventPoll(wc) {
     eventPollWC = wc;
     lastEventId = 0;
     lastStateJson = "";
+    lastVotedPoll = null;
     pollEvent(wc); pollState(wc);
     if (!eventPollTimer) eventPollTimer = setInterval(() => { pollEvent(eventPollWC); pollState(eventPollWC); }, 8 * 1000);
 }

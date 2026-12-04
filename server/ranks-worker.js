@@ -55,6 +55,23 @@ const CORS = {
 };
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: CORS });
 
+const publicPoll = p => {
+    if (!p || typeof p !== "object") return p;
+    const { votes, ...rest } = p;
+    return rest;
+};
+const recountPoll = p => {
+    if (!p || !Array.isArray(p.opts)) return p;
+    if (p.votes && typeof p.votes === "object") {
+        for (const o of p.opts) o.n = 0;
+        for (const v of Object.values(p.votes)) {
+            const idx = typeof v === "number" ? v : Number(v && v.o);
+            if (Number.isInteger(idx) && p.opts[idx]) p.opts[idx].n++;
+        }
+    }
+    return p;
+};
+
 async function load(env) {
     try { const s = await env.RANKS.get("registry"); if (s) return JSON.parse(s); } catch { }
     return JSON.parse(JSON.stringify(DEFAULT));
@@ -94,9 +111,14 @@ export default {
                     const s = await env.RANKS.get(k);
                     if (!s) continue;
                     const v = JSON.parse(s);
-                    if (k === "poll" && v && v.open && v.endsAt && Date.now() >= Number(v.endsAt)) {
-                        v.open = false;
-                        try { await env.RANKS.put("poll", JSON.stringify(v)); } catch { }
+                    if (k === "poll" && v) {
+                        if (v.open && v.endsAt && Date.now() >= Number(v.endsAt)) {
+                            v.open = false;
+                            v.rev = (Number(v.rev || 0) + 1);
+                            try { await env.RANKS.put("poll", JSON.stringify(v)); } catch { }
+                        }
+                        out[k] = publicPoll(recountPoll(v));
+                        continue;
                     }
                     out[k] = v;
                 } catch { }
@@ -149,29 +171,27 @@ export default {
                 return json({ error: "closed" }, 409);
             }
             if (!(opt >= 0 && opt < poll.opts.length)) return json({ error: "bad option" }, 400);
-            const vk = "pvote:" + poll.id + ":" + uid;
-            const prevRaw = await env.RANKS.get(vk);
+            if (!poll.votes || typeof poll.votes !== "object") poll.votes = {};
+            const entry = poll.votes[uid];
             let prevOpt = null, changes = 0;
-            if (prevRaw !== null) {
-                try {
-                    const parsed = JSON.parse(prevRaw);
-                    if (typeof parsed === "number") prevOpt = parsed;
-                    else if (parsed && typeof parsed === "object") { prevOpt = Number(parsed.opt); changes = Number(parsed.changes || 0); }
-                } catch { prevOpt = Number(prevRaw); }
+            if (entry !== undefined && entry !== null) {
+                if (typeof entry === "number") prevOpt = entry;
+                else if (typeof entry === "object") { prevOpt = Number(entry.o); changes = Number(entry.c || 0); }
                 if (!Number.isInteger(prevOpt)) prevOpt = null;
             }
             if (prevOpt === null) {
-                poll.opts[opt].n = (poll.opts[opt].n || 0) + 1;
-                await env.RANKS.put(vk, JSON.stringify({ opt, changes: 0 }), { expirationTtl: 2592000 });
+                poll.votes[uid] = { o: opt, c: 0 };
+                recountPoll(poll);
+                poll.rev = (Number(poll.rev || 0) + 1);
                 await env.RANKS.put("poll", JSON.stringify(poll));
             } else if (prevOpt !== opt) {
-                if (changes >= 3) return json({ error: "vote change limit reached", poll }, 409);
-                if (poll.opts[prevOpt]) poll.opts[prevOpt].n = Math.max(0, (poll.opts[prevOpt].n || 0) - 1);
-                poll.opts[opt].n = (poll.opts[opt].n || 0) + 1;
-                await env.RANKS.put(vk, JSON.stringify({ opt, changes: changes + 1 }), { expirationTtl: 2592000 });
+                if (changes >= 3) return json({ error: "vote change limit reached", poll: publicPoll(recountPoll(poll)) }, 409);
+                poll.votes[uid] = { o: opt, c: changes + 1 };
+                recountPoll(poll);
+                poll.rev = (Number(poll.rev || 0) + 1);
                 await env.RANKS.put("poll", JSON.stringify(poll));
             }
-            return json({ ok: true, poll });
+            return json({ ok: true, poll: publicPoll(poll) });
         }
         if (req.method === "POST" && url.pathname === "/giveaway/join") {
             let b; try { b = await req.json(); } catch { return json({ error: "bad json" }, 400); }
@@ -256,7 +276,7 @@ export default {
             }
             if (url.pathname === "/poll") {
                 if (body.clear) { try { await env.RANKS.delete("poll"); } catch { } return json({ ok: true, cleared: true }); }
-                if (body.close) { const s = await env.RANKS.get("poll"); if (!s) return json({ error: "none" }, 404); const p = JSON.parse(s); p.open = false; await env.RANKS.put("poll", JSON.stringify(p)); return json({ ok: true, poll: p }); }
+                if (body.close) { const s = await env.RANKS.get("poll"); if (!s) return json({ error: "none" }, 404); const p = JSON.parse(s); p.open = false; p.rev = (Number(p.rev || 0) + 1); await env.RANKS.put("poll", JSON.stringify(p)); return json({ ok: true, poll: publicPoll(recountPoll(p)) }); }
                 const q = String(body.q || "").slice(0, 200);
                 const opts = (Array.isArray(body.opts) ? body.opts : []).map(o => String(o).slice(0, 80)).filter(Boolean).slice(0, 6);
                 if (!q || opts.length < 2) return json({ error: "need a question and 2+ options" }, 400);
@@ -266,9 +286,9 @@ export default {
                 const endsAt = mins > 0
                     ? now + Math.min(43200, Math.max(1, mins)) * 60000
                     : (rawEnds > now ? Math.min(now + 43200 * 60000, rawEnds) : 0);
-                const poll = { id: now, q, opts: opts.map(t => ({ t, n: 0 })), at: now, open: true };
+                const poll = { id: now, rev: 1, q, opts: opts.map(t => ({ t, n: 0 })), votes: {}, at: now, open: true };
                 if (endsAt > now) poll.endsAt = endsAt;
-                await env.RANKS.put("poll", JSON.stringify(poll)); return json({ ok: true, poll });
+                await env.RANKS.put("poll", JSON.stringify(poll)); return json({ ok: true, poll: publicPoll(poll) });
             }
             if (url.pathname === "/giveaway") {
                 if (body.clear) { try { await env.RANKS.delete("giveaway"); } catch { } return json({ ok: true, cleared: true }); }
