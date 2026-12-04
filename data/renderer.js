@@ -3350,6 +3350,7 @@
                 }
                 req = r;
                 indexStores(true);
+                try { window.dispatchEvent(new CustomEvent("beecord-state")); } catch { }
                 log("webpack ready (" + Object.keys(req.m).length + " modules defined, " + Object.keys(req.c || {}).length + " loaded, " +
                     (req.__bcRuntimes || 1) + " runtimes, " + storeIndex.size + " stores, dispatcher " + (getFluxMain() ? "found" : "NOT found") + ")");
             }
@@ -3637,9 +3638,48 @@
     //      live polls and giveaways. Rendered from window.__beecordState (refreshed by the loader). ----
     (function beecordState() {
         const Z = 2147482000;
-        const myId = () => { try { const US = getStore("UserStore"); const me = US && US.getCurrentUser && US.getCurrentUser(); return (me && me.id) || null; } catch { return null; } };
-        const LSget = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch { return d; } };
-        const LSset = (k, v) => { try { localStorage.setItem(k, v); } catch { } };
+        const mem = new Map();
+        const uiBag = () => (config.flags && config.flags.uiState && typeof config.flags.uiState === "object")
+            ? config.flags.uiState
+            : (config.flags.uiState = {});
+        const safeLS = () => {
+            try { if (window.localStorage) return window.localStorage; } catch { }
+            try {
+                const fr = document.createElement("iframe");
+                fr.style.display = "none";
+                (document.body || document.documentElement).append(fr);
+                const s = fr.contentWindow && fr.contentWindow.localStorage;
+                setTimeout(() => { try { fr.remove(); } catch { } }, 0);
+                return s || null;
+            } catch { return null; }
+        };
+        const myId = () => {
+            try { const US = getStore("UserStore"); const me = US && US.getCurrentUser && US.getCurrentUser(); if (me && me.id) return String(me.id); } catch { }
+            try {
+                const s = safeLS();
+                const raw = s && s.getItem("user_id_cache");
+                const m = raw && String(raw).match(/\d{15,22}/);
+                if (m) return m[0];
+            } catch { }
+            return null;
+        };
+        const LSget = (k, d) => {
+            if (mem.has(k)) return mem.get(k);
+            const bag = uiBag();
+            if (Object.prototype.hasOwnProperty.call(bag, k)) return bag[k];
+            try { const v = window.localStorage && window.localStorage.getItem(k); if (v != null) return v; } catch { }
+            return d;
+        };
+        const LSset = (k, v) => {
+            const val = String(v);
+            mem.set(k, val);
+            const bag = uiBag();
+            bag[k] = val;
+            const ks = Object.keys(bag);
+            if (ks.length > 40) delete bag[ks[0]];
+            save();
+            try { if (window.localStorage) window.localStorage.setItem(k, val); } catch { }
+        };
         const accent = c => (c && /^#?[0-9a-fA-F]{6}$/.test(c)) ? c.replace(/^#?/, "#") : null;
         const emit = (marker, obj) => { try { console.log("[beecord] " + marker + JSON.stringify(obj)); } catch { } };
 
@@ -3655,8 +3695,8 @@
                 ".bc-cd{position:fixed;left:16px;bottom:16px;z-index:" + Z + ";padding:9px 14px;border-radius:12px;background:rgba(16,17,21,.96);box-shadow:0 10px 34px rgba(0,0,0,.5);border:1px solid var(--ig-border,rgba(255,255,255,.08));border-top:2px solid var(--bcc,var(--ig-accent,#9dbfea));font-family:var(--ig-font,'gg sans',sans-serif);pointer-events:none}" +
                 ".bc-cd-lab{font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--bcc,var(--ig-accent,#9dbfea))}" +
                 ".bc-cd-num{font-size:20px;font-weight:800;color:#fff;font-variant-numeric:tabular-nums;margin-top:2px}" +
-                ".bc-st-host{position:fixed;right:16px;bottom:16px;z-index:" + Z + ";-webkit-app-region:no-drag;display:flex;flex-direction:column;gap:10px;width:260px;max-width:88vw}" +
-                ".bc-card{background:rgba(16,17,21,.97);border:1px solid var(--ig-border,rgba(255,255,255,.08));border-radius:12px;padding:12px;box-shadow:0 12px 40px rgba(0,0,0,.5);font-family:var(--ig-font,'gg sans',sans-serif);color:#eef0f3}" +
+                ".bc-st-host{position:fixed;right:16px;bottom:16px;z-index:" + Z + ";pointer-events:auto;-webkit-app-region:no-drag;display:flex;flex-direction:column;gap:10px;width:260px;max-width:88vw}" +
+                ".bc-card{background:rgba(16,17,21,.97);border:1px solid var(--ig-border,rgba(255,255,255,.08));border-radius:12px;padding:12px;box-shadow:0 12px 40px rgba(0,0,0,.5);font-family:var(--ig-font,'gg sans',sans-serif);color:#eef0f3;-webkit-app-region:no-drag}" +
                 ".bc-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:10px}" +
                 ".bc-card-h{font-size:13px;font-weight:800;line-height:1.3;min-width:0;word-break:break-word}" +
                 ".bc-card-x{flex:none;width:20px;height:20px;margin:-2px -3px 0 0;padding:0;border:0;border-radius:6px;background:transparent;color:#8a8f98;font:700 12px/20px var(--ig-font,'gg sans',sans-serif);text-align:center;cursor:pointer;-webkit-app-region:no-drag;transition:background .12s,color .12s}" +
@@ -3725,7 +3765,6 @@
         const MAX_POLL_RESETS = 3;
         const renderPoll = (wrap, p) => {
             if (!p || !p.q || !p.open || LSget("bc_poll_hide_" + p.id) === "1") return;
-            const me = myId();
             const voted = LSget("bc_voted_" + p.id) === "1";
             const optRaw = LSget("bc_vote_opt_" + p.id, "");
             const chosenOpt = optRaw !== "" && Number.isInteger(Number(optRaw)) ? Number(optRaw) : null;
@@ -3739,9 +3778,9 @@
             card.append(cardHead("📊 " + p.q, closePoll));
             p.opts.forEach((o, i) => {
                 if (!voted) {
-                    const b = document.createElement("button"); b.className = "bc-opt"; b.textContent = o.t;
+                    const b = document.createElement("button"); b.type = "button"; b.className = "bc-opt"; b.textContent = o.t;
                     b.onclick = () => {
-                        if (!me) return;
+                        const uid = myId();
                         if (prevOpt !== null) {
                             if (prevOpt !== i) {
                                 if (p.opts[prevOpt]) p.opts[prevOpt].n = Math.max(0, (p.opts[prevOpt].n || 0) - 1);
@@ -3753,7 +3792,7 @@
                         }
                         LSset("bc_voted_" + p.id, "1");
                         LSset("bc_vote_opt_" + p.id, String(i));
-                        emit("cmd:bc:vote:", { pollId: p.id, userId: me, opt: i });
+                        if (uid) emit("cmd:bc:vote:", { pollId: p.id, userId: uid, opt: i });
                         renderAll(lastState);
                     };
                     card.append(b);
@@ -3786,20 +3825,13 @@
                     acts.append(rst);
                     card.append(acts);
                 }
-            } else {
-                const acts = document.createElement("div"); acts.className = "bc-acts";
-                const skip = document.createElement("button"); skip.type = "button"; skip.className = "bc-act dim";
-                skip.textContent = "Zamknij ankietę";
-                skip.onclick = closePoll;
-                acts.append(skip);
-                card.append(acts);
             }
             wrap.append(card);
         };
 
         const renderGiveaway = (wrap, g) => {
             const hideKey = g && g.id ? ("bc_gw_hide_" + g.id + (g.winner ? "_w" : "")) : "";
-            if (!g || !g.prize || (hideKey && LSget(hideKey) === "1")) return;
+            if (!g || !g.prize || (!g.open && !g.winner) || (hideKey && LSget(hideKey) === "1")) return;
             const me = myId();
             const card = document.createElement("div"); card.className = "bc-card";
             card.append(cardHead("🎁 " + g.prize, () => { if (hideKey) LSset(hideKey, "1"); renderAll(lastState); }));
@@ -3807,9 +3839,9 @@
                 const win = document.createElement("div"); win.className = "bc-win" + (g.winner === me ? " me" : ""); win.textContent = g.winner === me ? "🏆 WYGRAŁEŚ!" : "🏆 Zwycięzca wylosowany"; card.append(win);
             } else if (g.open) {
                 const joined = LSget("bc_joined_" + g.id) === "1";
-                if (!joined) { const b = document.createElement("button"); b.className = "bc-opt join"; b.textContent = "🎉 Dołącz do losowania"; b.onclick = () => { if (!me) return; LSset("bc_joined_" + g.id, "1"); emit("cmd:bc:join:", { gid: g.id, userId: me }); renderAll(lastState); }; card.append(b); }
+                if (!joined) { const b = document.createElement("button"); b.type = "button"; b.className = "bc-opt join"; b.textContent = "🎉 Dołącz do losowania"; b.onclick = () => { const uid = myId(); if (!uid) return; LSset("bc_joined_" + g.id, "1"); emit("cmd:bc:join:", { gid: g.id, userId: uid }); renderAll(lastState); }; card.append(b); }
                 else { const f = document.createElement("div"); f.className = "bc-card-f"; f.textContent = "zapisano ✓ (" + (g.entries || 0) + " uczestników)"; card.append(f); }
-            } else { const f = document.createElement("div"); f.className = "bc-card-f"; f.textContent = "losowanie zamknięte"; card.append(f); }
+            }
             wrap.append(card);
         };
 
