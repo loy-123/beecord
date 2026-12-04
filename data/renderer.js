@@ -1342,7 +1342,8 @@
     #blxstncord-panel .ig-xmas-lights,#bc-global-lights{position:absolute;top:0;left:0;right:0;height:24px;pointer-events:none;z-index:3;overflow:hidden}
     #bc-global-lights{position:fixed;top:0;left:72px;right:148px;height:22px;z-index:9991;contain:strict}
     #bc-global-snow{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:9990;display:block;contain:strict}
-    #bc-home-cloud{width:30px;height:22.5px;display:block;pointer-events:none;object-fit:contain;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))}
+    #bc-home-cloud{width:32px;height:24px;display:block;pointer-events:none;object-fit:contain;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))}
+    [data-list-item-id="guildsnav___home"],[data-list-item-id="guildsnav___home"]:hover,[data-list-item-id="guildsnav___home"] [class*="childWrapper"],[data-list-item-id="guildsnav___home"]:hover [class*="childWrapper"],[data-list-item-id="guildsnav___home"] [class*="wrapper"],[class*="listItem_"]:has([data-list-item-id="guildsnav___home"]) [class*="childWrapper"]{background:transparent!important;background-color:transparent!important;box-shadow:none!important}
     #bc-home-santa-hat{position:absolute;top:2px;left:50%;margin-left:-3px;width:18px;height:15px;pointer-events:none;z-index:4;transform:rotate(15deg);filter:drop-shadow(0 1px 2px rgba(0,0,0,.45))}
     [data-bc-xmas="off"] #bc-global-lights,[data-bc-xmas="off"] #bc-global-snow,[data-bc-xmas="off"] #bc-home-santa-hat{display:none!important}
     #blxstncord-panel .ig-xmas-wire,#bc-global-lights .ig-xmas-wire{position:absolute;top:0;left:0;width:100%;height:18px;display:block}

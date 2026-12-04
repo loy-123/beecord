@@ -24,14 +24,7 @@ let applyAccent = null;
         applyAccent = () => {
             const hex = norm(api.settings.get("color", "#9dbfea")) || "#9dbfea";
             const [r, g, b] = rgb(hex);
-            style.textContent =
-                ":root{--ig-accent:" + hex + "!important;--ig-accent-rgb:" + r + "," + g + "," + b + "!important}" +
-                '[data-list-item-id="guildsnav___home"][class*="selected"] [class*="childWrapper"],' +
-                '[data-list-item-id="guildsnav___home"]:hover [class*="childWrapper"],' +
-                '[data-list-item-id="guildsnav___home"] [class*="selected"][class*="childWrapper"],' +
-                '[data-list-item-id="guildsnav___home"] [class*="selected"] [class*="childWrapper"],' +
-                '[class*="listItem_"]:has([data-list-item-id="guildsnav___home"]) [class*="wrapper_"][class*="selected"] [class*="childWrapper"],' +
-                '[class*="listItem_"]:has([data-list-item-id="guildsnav___home"]) [class*="wrapper_"]:hover [class*="childWrapper"]{background-color:' + hex + "!important}";
+            style.textContent = ":root{--ig-accent:" + hex + "!important;--ig-accent-rgb:" + r + "," + g + "," + b + "!important}";
         };
         applyAccent();
         api.cleanup(() => { applyAccent = null; });
