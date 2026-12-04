@@ -54,28 +54,24 @@ let refreshSpotify = null;
         api.addStyle(`
         .bsp-card{--ac:#9dbfea;position:relative;overflow:hidden;margin:8px 8px 0;padding:18px 12px 10px;border-radius:8px;box-sizing:border-box;
             background:var(--background-surface-high,var(--background-secondary-alt,rgba(127,127,127,.14)));border:1px solid var(--border-subtle,rgba(255,255,255,.07));color:var(--text-default,var(--text-normal,#dbdee1));
-            font-family:var(--font-primary,"gg sans","Noto Sans",sans-serif);user-select:none;animation:bsp-in .4s cubic-bezier(.2,.7,.2,1) backwards;
-            transition:padding .22s ease,margin .22s ease}
+            font-family:var(--font-primary,"gg sans","Noto Sans",sans-serif);user-select:none;animation:bsp-in .3s cubic-bezier(.2,.7,.2,1) backwards}
         .bsp-roll-btn{position:absolute;top:3px;left:50%;transform:translateX(-50%);width:42px;height:12px;border-radius:6px;
             display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.5);
-            background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.1);transition:background .18s,color .18s,transform .2s,border-color .18s;z-index:20;cursor:pointer}
-        .bsp-roll-btn:hover{background:rgba(255,255,255,.2);color:#fff;border-color:rgba(255,255,255,.25);transform:translateX(-50%) scale(1.08)}
-        .bsp-roll-svg{width:12px;height:12px;fill:currentColor;transition:transform .25s cubic-bezier(.3,1.5,.5,1)}
+            background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.1);transition:background .14s,color .14s,border-color .14s;z-index:20;cursor:pointer}
+        .bsp-roll-btn:hover{background:rgba(255,255,255,.2);color:#fff;border-color:rgba(255,255,255,.25)}
+        .bsp-roll-svg{width:12px;height:12px;fill:currentColor;transition:transform .2s cubic-bezier(.3,1.5,.5,1)}
         .bsp-card.bsp-collapsed .bsp-roll-svg{transform:rotate(180deg)}
         .bsp-card.bsp-collapsed{padding:16px 10px 7px;margin-top:4px;cursor:pointer}
-        /* collapsible body: driven by the Web Animations API in JS (see applyCollapsed), so it glides even
-           when the OS has "reduce motion" on, which would otherwise kill CSS transitions below. */
-        .bsp-body{overflow:hidden;height:auto;opacity:1;contain:layout;will-change:height}
+        /* collapsible body: driven by WAAPI height glide (fixed blurred bg avoids per-frame GPU re-blur) */
+        .bsp-body{overflow:hidden;height:auto;opacity:1;contain:layout style}
         .bsp-body-inner{display:flex;flex-direction:column;min-height:0}
         .bsp-card.bsp-collapsed .bsp-row{gap:8px;padding-top:0}
         .bsp-card.bsp-collapsed .bsp-art{width:24px;height:24px;border-radius:5px}
-        /* while collapsed, freeze the inner animations so they don't relayout/burn CPU behind the hidden panel */
-        .bsp-card.bsp-collapsed .bsp-wave i,
-        .bsp-card.bsp-collapsed .bsp-vw.lit i,
-        .bsp-card.bsp-collapsed .bsp-eq i,
-        .bsp-card.bsp-collapsed .bsp-art,
-        .bsp-card.bsp-collapsed .bsp-marq.scroll .bsp-title,
-        .bsp-card.bsp-collapsed .bsp-btn.main::before{animation-play-state:paused!important}
+        /* Keep .bsp-eq (soundbar) and marquee scrolling while collapsed; freeze heavy hidden body animations */
+        .bsp-card.bsp-collapsed .bsp-body *,
+        .bsp-card.bsp-animating .bsp-wave i,
+        .bsp-card.bsp-animating .bsp-btn.main::before,
+        .bsp-card.bsp-collapsed .bsp-art{animation-play-state:paused!important}
         .bsp-card.bsp-collapsed .bsp-art svg{width:13px;height:13px}
         .bsp-card.bsp-collapsed .bsp-marq{font-size:12px;line-height:15px}
         .bsp-card.bsp-collapsed .bsp-artist{font-size:10.5px;line-height:13px}
@@ -83,21 +79,20 @@ let refreshSpotify = null;
         .bsp-card *{box-sizing:border-box}
         :where(.bsp-card) button{all:unset;box-sizing:border-box;cursor:pointer}
         .bsp-card .bsp-btn:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
-        .bsp-bg{position:absolute;inset:-24px;background-size:cover;background-position:center;filter:blur(22px) saturate(1.4);opacity:.38;pointer-events:none;
-            transition:opacity .5s;transform:translateZ(0);backface-visibility:hidden;will-change:opacity}
+        .bsp-bg{position:absolute;top:-24px;left:-24px;right:-24px;height:240px;background-size:cover;background-position:center;filter:blur(16px) saturate(1.35);opacity:.38;pointer-events:none;
+            transition:opacity .4s;transform:translateZ(0);backface-visibility:hidden;contain:strict}
         .bsp-card.noart .bsp-bg{opacity:0}
-        .bsp-row{position:relative;display:flex;align-items:center;gap:10px;transition:gap .28s ease,padding .28s ease}
+        .bsp-row{position:relative;display:flex;align-items:center;gap:10px}
         .bsp-art{width:44px;height:44px;border-radius:8px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--ac);
-            background:rgba(127,127,127,.28) center/cover no-repeat;box-shadow:0 4px 14px rgba(0,0,0,.35);
-            transition:transform .3s cubic-bezier(.3,1.5,.5,1),width .3s cubic-bezier(.33,0,.2,1),height .3s cubic-bezier(.33,0,.2,1),border-radius .3s ease}
+            background:rgba(127,127,127,.28) center/cover no-repeat;box-shadow:0 4px 14px rgba(0,0,0,.35)}
         .bsp-art svg{width:22px;height:22px;fill:currentColor}
         .bsp-card:not(.noart) .bsp-art svg{display:none}
         .bsp-card.playing .bsp-art{animation:bsp-pulse 3.2s ease-in-out infinite}
         .bsp-text{flex:1;min-width:0}
-        .bsp-marq{overflow:hidden;white-space:nowrap;font-weight:700;font-size:13.5px;line-height:18px;color:var(--header-primary,#f2f3f5);transition:font-size .26s ease,line-height .26s ease}
+        .bsp-marq{overflow:hidden;white-space:nowrap;font-weight:700;font-size:13.5px;line-height:18px;color:var(--header-primary,#f2f3f5)}
         .bsp-title{display:inline-block}
         .bsp-marq.scroll .bsp-title{animation:bsp-marq var(--dur,8s) ease-in-out infinite alternate}
-        .bsp-artist{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px;line-height:16px;color:var(--text-muted,#949ba4);transition:font-size .26s ease,line-height .26s ease}
+        .bsp-artist{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px;line-height:16px;color:var(--text-muted,#949ba4)}
         .bsp-eq{display:flex;align-items:flex-end;gap:2px;width:15px;height:14px;flex:none;opacity:.9}
         .bsp-eq i{flex:1;height:100%;border-radius:1px;background:var(--ac);transform:scaleY(.22);transform-origin:bottom;transition:transform .3s}
         .bsp-card.playing .bsp-eq i{animation:bsp-eq .9s ease-in-out infinite alternate}
@@ -183,9 +178,6 @@ let refreshSpotify = null;
         .bsp-wl.bsp-vw.lit i{background:color-mix(in srgb,#ff4d6d calc(var(--t) * .55%),var(--ac))}
         .bsp-wl.bsp-vw.lit{filter:none}
         .bsp-vbar:hover .bsp-wl.ghost,.bsp-vbar.drag .bsp-wl.ghost{opacity:1}
-        .bsp-card.playing .bsp-vw.lit i{animation:bsp-vb var(--bd,.8s) ease-in-out infinite alternate;animation-delay:var(--dl,0s)}
-        .bsp-vbar:hover .bsp-vw.lit i,.bsp-vbar.drag .bsp-vw.lit i{animation-play-state:paused}
-        .bsp-vbar.drag .bsp-vw i{transition:none}
         .bsp-vbar:hover .bsp-tip,.bsp-vbar.drag .bsp-tip{opacity:1;transform:translateX(-50%)}
         .bsp-vnum{min-width:24px;flex:none;text-align:right}
         .bsp-vol.novol{opacity:.4;pointer-events:none}
@@ -281,7 +273,7 @@ let refreshSpotify = null;
 
         els.cur = h("span", { class: "bsp-time" }, "0:00");
         els.end = h("span", { class: "bsp-time r" }, "0:00");
-        const WAVE_N = 36;
+        const WAVE_N = 24;
         const mkLayer = cls => {
             const l = h("div", { class: "bsp-wl bsp-wave " + cls });
             for (let i = 0; i < WAVE_N; i++) l.append(h("i"));
@@ -455,20 +447,26 @@ let refreshSpotify = null;
         function applyCollapsed(animate) {
             if (!els.body) return;
             if (bodyAnim) { try { bodyAnim.cancel(); } catch { } bodyAnim = null; }
+            card.classList.remove("bsp-animating");
             const settle = () => {
+                card.classList.remove("bsp-animating");
                 els.body.style.height = isCollapsed ? "0px" : "auto";
                 els.body.style.opacity = isCollapsed ? "0" : "1";
+                els.body.style.display = isCollapsed ? "none" : "";
+                if (!isCollapsed) tick();
             };
+            els.body.style.display = "";
             if (!animate || !bcMotionOK()) { settle(); return; }
             const full = Math.max(1, els.bodyInner.offsetHeight);   // natural content height
             const from = isCollapsed ? full : 0;
             const to = isCollapsed ? 0 : full;
+            card.classList.add("bsp-animating");
             els.body.style.height = from + "px";
             els.body.style.opacity = isCollapsed ? "1" : "0";
             bodyAnim = els.body.animate(
                 [{ height: from + "px", opacity: isCollapsed ? 1 : 0 },
                  { height: to + "px", opacity: isCollapsed ? 0 : 1 }],
-                { duration: 360, easing: "cubic-bezier(.22,.61,.36,1)", fill: "forwards" }
+                { duration: 190, easing: "cubic-bezier(.22,.61,.36,1)", fill: "forwards" }
             );
             bodyAnim.onfinish = bodyAnim.oncancel = () => {
                 const a = bodyAnim;
@@ -652,8 +650,8 @@ let refreshSpotify = null;
         let raf = 0, idle = 0;
         const loop = () => {
             raf = 0; idle = 0;
-            if (card.style.display !== "none" && st.playing && !document.hidden && !isCollapsed) { tick(); idle = setTimeout(loop, 66); }
-            else { if (card.style.display !== "none") tick(); idle = setTimeout(loop, 500); }
+            if (card.style.display !== "none" && st.playing && !document.hidden && !isCollapsed) { tick(); idle = setTimeout(loop, 80); }
+            else { if (card.style.display !== "none" && !isCollapsed && !document.hidden) tick(); idle = setTimeout(loop, 750); }
         };
         loop();
 
