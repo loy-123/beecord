@@ -13,12 +13,12 @@
 
     start(api) {
         const STATIC = {
-            dot: { hx: 8, hy: 8, svg: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><circle cx="8" cy="8" r="5" fill="#9dbfea" stroke="#0c0c0c" stroke-width="1.5"/></svg>' },
-            ring: { hx: 10, hy: 10, svg: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><circle cx="10" cy="10" r="7" fill="rgba(157,191,234,.15)" stroke="#9dbfea" stroke-width="2"/></svg>' },
-            "arrow-blue": { hx: 3, hy: 2, svg: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><path d="M3 2 L3 20 L8 15 L11 22 L14.5 20.5 L11.5 13.5 L18 13.5 Z" fill="#9dbfea" stroke="#0c0c0c" stroke-width="1" stroke-linejoin="round"/></svg>' },
-            "arrow-white": { hx: 3, hy: 2, svg: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><path d="M3 2 L3 20 L8 15 L11 22 L14.5 20.5 L11.5 13.5 L18 13.5 Z" fill="#f2f3f5" stroke="#000" stroke-width="1" stroke-linejoin="round"/></svg>' },
-            "arrow-pink": { hx: 3, hy: 2, svg: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><path d="M3 2 L3 20 L8 15 L11 22 L14.5 20.5 L11.5 13.5 L18 13.5 Z" fill="#f2a9bc" stroke="#0c0c0c" stroke-width="1" stroke-linejoin="round"/></svg>' },
-            crosshair: { hx: 11, hy: 11, svg: '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22"><path d="M11 1 V21 M1 11 H21" stroke="#9dbfea" stroke-width="2"/><circle cx="11" cy="11" r="2" fill="#9dbfea"/></svg>' }
+            dot: { w: 16, h: 16, hx: 8, hy: 8, inner: '<circle cx="8" cy="8" r="5" fill="#9dbfea" stroke="#0c0c0c" stroke-width="1.5"/>' },
+            ring: { w: 20, h: 20, hx: 10, hy: 10, inner: '<circle cx="10" cy="10" r="7" fill="rgba(157,191,234,.15)" stroke="#9dbfea" stroke-width="2"/>' },
+            "arrow-blue": { w: 24, h: 24, hx: 3, hy: 2, inner: '<path d="M3 2 L3 20 L8 15 L11 22 L14.5 20.5 L11.5 13.5 L18 13.5 Z" fill="#9dbfea" stroke="#0c0c0c" stroke-width="1" stroke-linejoin="round"/>' },
+            "arrow-white": { w: 24, h: 24, hx: 3, hy: 2, inner: '<path d="M3 2 L3 20 L8 15 L11 22 L14.5 20.5 L11.5 13.5 L18 13.5 Z" fill="#f2f3f5" stroke="#000" stroke-width="1" stroke-linejoin="round"/>' },
+            "arrow-pink": { w: 24, h: 24, hx: 3, hy: 2, inner: '<path d="M3 2 L3 20 L8 15 L11 22 L14.5 20.5 L11.5 13.5 L18 13.5 Z" fill="#f2a9bc" stroke="#0c0c0c" stroke-width="1" stroke-linejoin="round"/>' },
+            crosshair: { w: 22, h: 22, hx: 11, hy: 11, inner: '<path d="M11 1 V21 M1 11 H21" stroke="#9dbfea" stroke-width="2"/><circle cx="11" cy="11" r="2" fill="#9dbfea"/>' }
         };
         const ANIM = {
             pulse: '<div style="width:14px;height:14px;border-radius:50%;background:#9dbfea;box-shadow:0 0 8px #9dbfea;animation:bc-cur-pulse 1.1s ease-in-out infinite"></div>',
@@ -45,15 +45,16 @@
             stopFollower();
             follower = document.createElement("div");
             follower.id = "beecord-cursor";
-            follower.style.cssText = "position:fixed;left:0;top:0;pointer-events:none;z-index:2147483647;opacity:0;will-change:transform";
+            follower.style.cssText = "position:fixed;left:0;top:0;pointer-events:none;z-index:2147483647;opacity:" + (mx >= 0 && my >= 0 ? "1" : "0") + ";will-change:transform";
             document.body.append(follower);
             fx = mx; fy = my;
         };
-        const runLoop = (hx, hy, centered) => {
+        const getSize = () => Math.min(96, Math.max(14, Number(api.settings.get("size", 28)) || 28));
+        const runLoop = (hs, centered) => {
             const place = () => {
                 follower.style.transform = centered
                     ? "translate(" + fx + "px," + fy + "px) translate(-50%,-50%)"
-                    : "translate(" + Math.round(fx - hx) + "px," + Math.round(fy - hy) + "px)";
+                    : "translate(" + Math.round(fx - hs.x) + "px," + Math.round(fy - hs.y) + "px)";
             };
             const loop = () => {
                 if (!follower) { raf = 0; return; }
@@ -71,17 +72,39 @@
         };
         const startHtml = (html, hx, hy, centered) => {
             mkFollower();
-            follower.innerHTML = html;
-            const img = follower.querySelector("img");
-            if (img) img.style.cssText = "display:block;image-rendering:auto";
-            runLoop(hx, hy, centered);
+            const wrap = document.createElement("div");
+            wrap.style.transformOrigin = centered ? "center center" : "top left";
+            const sc = getSize() / 24;
+            if (Math.abs(sc - 1) > 0.01) wrap.style.transform = "scale(" + sc.toFixed(3) + ")";
+            wrap.innerHTML = html;
+            follower.append(wrap);
+            runLoop({ x: Math.round(hx * sc), y: Math.round(hy * sc) }, centered);
         };
         const startFrames = (frames, durations, hx, hy) => {
             mkFollower();
+            const targetSize = getSize();
+            const hs = { x: hx, y: hy };
             const img = document.createElement("img");
             img.style.cssText = "display:block;image-rendering:auto";
+            let lastW = 0, lastH = 0;
+            const applyScale = () => {
+                const nw = img.naturalWidth || 32, nh = img.naturalHeight || 32;
+                if (nw === lastW && nh === lastH) return;
+                lastW = nw; lastH = nh;
+                const scale = targetSize / Math.max(1, nw, nh);
+                img.style.width = Math.max(8, Math.round(nw * scale)) + "px";
+                img.style.height = Math.max(8, Math.round(nh * scale)) + "px";
+                hs.x = Math.round(hx * scale);
+                hs.y = Math.round(hy * scale);
+                if (kick) kick();
+            };
+            img.addEventListener("load", applyScale);
             follower.append(img);
-            runLoop(hx, hy, false);
+            runLoop(hs, false);
+            if (frames.length === 1) {
+                img.src = frames[0];
+                return;
+            }
             let i = 0;
             const tick = () => {
                 if (!follower) return;
@@ -100,7 +123,12 @@
                 return 'url("' + url.replace(/"/g, "%22") + '") ' + (Number(api.settings.get("hx", 0)) || 0) + " " + (Number(api.settings.get("hy", 0)) || 0) + ", auto";
             }
             const p = STATIC[mode];
-            return p ? 'url("data:image/svg+xml,' + encodeURIComponent(p.svg) + '") ' + p.hx + " " + p.hy + ", auto" : null;
+            if (!p) return null;
+            const sc = getSize() / 24;
+            const w = Math.max(8, Math.min(128, Math.round(p.w * sc)));
+            const h = Math.max(8, Math.min(128, Math.round(p.h * sc)));
+            const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '" viewBox="0 0 ' + p.w + ' ' + p.h + '">' + p.inner + '</svg>';
+            return 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '") ' + Math.round(p.hx * sc) + " " + Math.round(p.hy * sc) + ", auto";
         };
 
         const refresh = () => {
@@ -209,6 +237,13 @@
             ["file", "Imported .ani / .cur file"],
             ["custom", "Custom static image (URL below)"]
         ];
+        const sizeVal = Math.min(96, Math.max(14, Number(api.settings.get("size", 28)) || 28));
+        const sizeSlider = h("input", { type: "range", min: "14", max: "96", step: "2" });
+        sizeSlider.value = String(sizeVal);
+        sizeSlider.style.cssText = "width:150px;accent-color:#9dbfea";
+        const sizeLabel = h("span", null, sizeVal + "px");
+        sizeSlider.addEventListener("input", () => { sizeLabel.textContent = sizeSlider.value + "px"; api.settings.set("size", Number(sizeSlider.value)); re(); });
+
         const slider = h("input", { type: "range", min: "0", max: "90", step: "5" });
         slider.value = String(api.settings.get("smooth", 0));
         slider.style.cssText = "width:150px;accent-color:#9dbfea";
@@ -230,6 +265,7 @@
 
         return [
             api.ui.row("Cursor", api.ui.select(presets, api.settings.get("preset", "arrow-blue"), v => { api.settings.set("preset", v); re(); })),
+            api.ui.row("Cursor size", h("div", { style: "display:flex;align-items:center;gap:10px" }, sizeSlider, sizeLabel)),
             api.ui.row("Trail / smoothing (animated, GIF & file)", h("div", { style: "display:flex;align-items:center;gap:10px" }, slider, sLabel)),
             api.ui.row("Keep text cursor in message boxes", api.ui.toggle(api.settings.get("keepText", true), v => { api.settings.set("keepText", v); re(); })),
             api.ui.note("Import a Windows animated cursor (.ani) or static cursor (.cur/.ico). It's decoded to frames and set as your cursor. The hotspot is read from the file automatically."),
