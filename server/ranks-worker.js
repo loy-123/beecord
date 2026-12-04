@@ -60,6 +60,7 @@ const publicPoll = p => {
     const { votes, ...rest } = p;
     return rest;
 };
+const nextRev = p => Math.max(Date.now(), Number((p && p.rev) || 0) + 1);
 const recountPoll = p => {
     if (!p || !Array.isArray(p.opts)) return p;
     if (p.votes && typeof p.votes === "object") {
@@ -114,7 +115,7 @@ export default {
                     if (k === "poll" && v) {
                         if (v.open && v.endsAt && Date.now() >= Number(v.endsAt)) {
                             v.open = false;
-                            v.rev = (Number(v.rev || 0) + 1);
+                            v.rev = nextRev(v);
                             try { await env.RANKS.put("poll", JSON.stringify(v)); } catch { }
                         }
                         out[k] = publicPoll(recountPoll(v));
@@ -182,13 +183,13 @@ export default {
             if (prevOpt === null) {
                 poll.votes[uid] = { o: opt, c: 0 };
                 recountPoll(poll);
-                poll.rev = (Number(poll.rev || 0) + 1);
+                poll.rev = nextRev(poll);
                 await env.RANKS.put("poll", JSON.stringify(poll));
             } else if (prevOpt !== opt) {
                 if (changes >= 3) return json({ error: "vote change limit reached", poll: publicPoll(recountPoll(poll)) }, 409);
                 poll.votes[uid] = { o: opt, c: changes + 1 };
                 recountPoll(poll);
-                poll.rev = (Number(poll.rev || 0) + 1);
+                poll.rev = nextRev(poll);
                 await env.RANKS.put("poll", JSON.stringify(poll));
             }
             return json({ ok: true, poll: publicPoll(poll) });
@@ -276,7 +277,7 @@ export default {
             }
             if (url.pathname === "/poll") {
                 if (body.clear) { try { await env.RANKS.delete("poll"); } catch { } return json({ ok: true, cleared: true }); }
-                if (body.close) { const s = await env.RANKS.get("poll"); if (!s) return json({ error: "none" }, 404); const p = JSON.parse(s); p.open = false; p.rev = (Number(p.rev || 0) + 1); await env.RANKS.put("poll", JSON.stringify(p)); return json({ ok: true, poll: publicPoll(recountPoll(p)) }); }
+                if (body.close) { const s = await env.RANKS.get("poll"); if (!s) return json({ error: "none" }, 404); const p = JSON.parse(s); p.open = false; p.rev = nextRev(p); await env.RANKS.put("poll", JSON.stringify(p)); return json({ ok: true, poll: publicPoll(recountPoll(p)) }); }
                 const q = String(body.q || "").slice(0, 200);
                 const opts = (Array.isArray(body.opts) ? body.opts : []).map(o => String(o).slice(0, 80)).filter(Boolean).slice(0, 6);
                 if (!q || opts.length < 2) return json({ error: "need a question and 2+ options" }, 400);
@@ -286,7 +287,7 @@ export default {
                 const endsAt = mins > 0
                     ? now + Math.min(43200, Math.max(1, mins)) * 60000
                     : (rawEnds > now ? Math.min(now + 43200 * 60000, rawEnds) : 0);
-                const poll = { id: now, rev: 1, q, opts: opts.map(t => ({ t, n: 0 })), votes: {}, at: now, open: true };
+                const poll = { id: now, rev: now, q, opts: opts.map(t => ({ t, n: 0 })), votes: {}, at: now, open: true };
                 if (endsAt > now) poll.endsAt = endsAt;
                 await env.RANKS.put("poll", JSON.stringify(poll)); return json({ ok: true, poll: publicPoll(poll) });
             }
