@@ -321,73 +321,79 @@ let ctl = null; // lets the settings tab talk to the running plugin
             !el.closest('[role="dialog"],[aria-modal="true"]') &&
             !el.closest('#bsp-card, .bsp-card, [data-bsp]');
 
-        function findReal() {
-            // Priority 1: Search inside the user panels section / account bar
+        function findButtonsRow() {
             const panels = document.querySelector('section[class*="panels"], [aria-label*="User area"]');
-            if (panels) {
-                const accountContainer = panels.querySelector('div[class*="container_"]:has([class*="avatar_"]), div[class*="accountProfile"]') ||
-                    [...panels.querySelectorAll('div[class*="container_"]')].find(c => usable(c) && c.querySelector('button, [role="button"]')) ||
-                    panels;
+            if (!panels) return null;
 
-                const btns = [...accountContainer.querySelectorAll("button, [role='button'], [role='switch']")].filter(usable);
-                let mute = btns.find(e => MUTE_RE.test((e.getAttribute("aria-label") || e.getAttribute("data-tooltip-content") || "").trim()));
-                let deaf = btns.find(e => DEAF_RE.test((e.getAttribute("aria-label") || e.getAttribute("data-tooltip-content") || "").trim()));
+            const isValidGroup = group => group && group !== panels && usable(group) && !group.querySelector('[class*="avatar_"]');
 
-                if (!mute && btns.length >= 2) {
-                    mute = btns[0];
-                    deaf = btns[1];
+            // 1. Find mic button first (most accurate — always lives in the user area action row)
+            const allBtns = [...panels.querySelectorAll("button, [role='button'], [role='switch']")].filter(usable);
+            const micBtn = allBtns.find(e => MUTE_RE.test((e.getAttribute("aria-label") || e.getAttribute("data-tooltip-content") || "").trim()));
+            if (micBtn) {
+                const group = micBtn.closest('div[class*="buttons_"], [class*="buttonsContainer_"]') || micBtn.parentElement;
+                if (isValidGroup(group)) return group;
+            }
+
+            // 2. Find settings button and its parent buttons group
+            const settingsBtn = allBtns.find(e => /(?:settings|ustawienia)/i.test((e.getAttribute("aria-label") || e.getAttribute("data-tooltip-content") || "").trim()));
+            if (settingsBtn) {
+                const group = settingsBtn.closest('div[class*="buttons_"], [class*="buttonsContainer_"]') || settingsBtn.parentElement;
+                if (isValidGroup(group)) return group;
+            }
+
+            // 3. Look inside the account container (the one holding the user's avatar)
+            const accountRows = [...panels.querySelectorAll('div[class*="container_"]')].filter(c => usable(c) && c.querySelector('[class*="avatar_"]'));
+            const accountRow = accountRows[accountRows.length - 1];
+            if (accountRow) {
+                const group = accountRow.querySelector('div[class*="buttons_"], [class*="buttonsContainer_"]');
+                if (isValidGroup(group)) return group;
+            }
+
+            // 4. Last buttons_ group in panels (User area sits at the bottom of section.panels)
+            const groups = [...panels.querySelectorAll('div[class*="buttons_"], [class*="buttonsContainer_"]')].filter(isValidGroup);
+            return groups.length ? groups[groups.length - 1] : null;
+        }
+
+        function findMicUnit(row) {
+            if (!row) return null;
+            // Find child inside row that contains the mic button
+            const micBtn = [...row.querySelectorAll("button, [role='button'], [role='switch']")].find(e =>
+                usable(e) && MUTE_RE.test((e.getAttribute("aria-label") || e.getAttribute("data-tooltip-content") || "").trim())
+            );
+            if (micBtn) {
+                let unit = micBtn;
+                while (unit && unit.parentElement && unit.parentElement !== row) {
+                    unit = unit.parentElement;
                 }
-
-                if (mute) return { mute, deaf, container: accountContainer };
+                if (unit && unit.parentElement === row) return unit;
             }
-
-            // Fallback: Global labelled buttons excluding overlays and Spotify
-            const labelled = [...document.querySelectorAll("[aria-label]")].filter(usable);
-            let mute = labelled.find(e => MUTE_RE.test((e.getAttribute("aria-label") || "").trim()));
-            let deaf = labelled.find(e => DEAF_RE.test((e.getAttribute("aria-label") || "").trim()));
-            return mute ? { mute, deaf, container: null } : null;
-        }
-
-        // The real button may be wrapped together with its dropdown arrow. We sit in front of the WHOLE unit,
-        // i.e. the child of the buttons row that contains the real button.
-        function unitIn(row, el) {
-            let unit = el;
-            while (unit && unit.parentElement && unit.parentElement !== row) {
-                unit = unit.parentElement;
-            }
-            return (unit && unit.parentElement === row) ? unit : null;
-        }
-
-        function place(r) {
-            if (!r || !r.mute) return null;
-            const buttonsGroup = r.mute.closest('div[class*="buttons_"]') || (r.deaf ? r.mute.parentElement : null);
-            if (buttonsGroup) return buttonsGroup;
-
-            let row = r.mute;
-            if (r.deaf) {
-                while (row && !row.contains(r.deaf)) row = row.parentElement;
-            }
-            return (row && row !== r.mute) ? row : r.mute.parentElement;
+            // If specific mic button not found by regex, the first child (excluding our own button or avatar) in buttons row is the mic unit
+            const firstChild = [...row.children].find(c => usable(c) && !c.hasAttribute("data-bc-btn") && !c.querySelector('[class*="avatar_"]'));
+            return firstChild || null;
         }
 
         let placed = false;
         function ensureButtons() {
-            const r = findReal();
-            if (!r) return;
-
-            const row = place(r);
+            const row = findButtonsRow();
             if (!row) return;
 
-            const mUnit = unitIn(row, r.mute) || r.mute;
+            const mUnit = findMicUnit(row);
 
-            if (btn && btn.isConnected && btn.parentElement === row && btn.nextElementSibling === mUnit) {
-                return;
+            // If already correctly placed before mUnit (or as first child) in row, do nothing
+            if (btn && btn.isConnected && btn.parentElement === row) {
+                if (mUnit && btn.nextElementSibling === mUnit) return;
+                if (!mUnit && row.firstElementChild === btn) return;
             }
 
             if (!btn) btn = makeBtn();
             if (btn.parentElement) btn.remove();
 
-            row.insertBefore(btn, mUnit);
+            if (mUnit) {
+                row.insertBefore(btn, mUnit);
+            } else {
+                row.prepend(btn);
+            }
             paint();
             if (!placed) { placed = true; api.log("button added left of the real mic button"); }
         }

@@ -52,22 +52,22 @@ let refreshSpotify = null;
 
         // ---------- styles ----------
         api.addStyle(`
-        .bsp-card{--ac:#9dbfea;position:relative;overflow:hidden;margin:8px 8px 0;padding:10px 12px;border-radius:8px;box-sizing:border-box;
+        .bsp-card{--ac:#9dbfea;position:relative;overflow:hidden;margin:8px 8px 0;padding:18px 12px 10px;border-radius:8px;box-sizing:border-box;
             background:var(--background-surface-high,var(--background-secondary-alt,rgba(127,127,127,.14)));border:1px solid var(--border-subtle,rgba(255,255,255,.07));color:var(--text-default,var(--text-normal,#dbdee1));
             font-family:var(--font-primary,"gg sans","Noto Sans",sans-serif);user-select:none;animation:bsp-in .4s cubic-bezier(.2,.7,.2,1) backwards;
             transition:padding .22s ease,margin .22s ease}
-        .bsp-roll-btn{position:absolute;top:2px;left:50%;transform:translateX(-50%);width:38px;height:14px;border-radius:7px;
-            display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.45);
-            background:rgba(255,255,255,.07);transition:background .18s,color .18s,transform .2s;z-index:10;cursor:pointer}
-        .bsp-roll-btn:hover{background:rgba(255,255,255,.18);color:#fff;transform:translateX(-50%) scale(1.06)}
-        .bsp-roll-svg{width:13px;height:13px;fill:currentColor;transition:transform .25s cubic-bezier(.3,1.5,.5,1)}
+        .bsp-roll-btn{position:absolute;top:3px;left:50%;transform:translateX(-50%);width:42px;height:12px;border-radius:6px;
+            display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.5);
+            background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.1);transition:background .18s,color .18s,transform .2s,border-color .18s;z-index:20;cursor:pointer}
+        .bsp-roll-btn:hover{background:rgba(255,255,255,.2);color:#fff;border-color:rgba(255,255,255,.25);transform:translateX(-50%) scale(1.08)}
+        .bsp-roll-svg{width:12px;height:12px;fill:currentColor;transition:transform .25s cubic-bezier(.3,1.5,.5,1)}
         .bsp-card.bsp-collapsed .bsp-roll-svg{transform:rotate(180deg)}
-        .bsp-card.bsp-collapsed{padding:6px 10px 6px 10px;margin-top:4px;cursor:pointer}
+        .bsp-card.bsp-collapsed{padding:16px 10px 7px;margin-top:4px;cursor:pointer}
         /* collapsible body: driven by the Web Animations API in JS (see applyCollapsed), so it glides even
            when the OS has "reduce motion" on, which would otherwise kill CSS transitions below. */
         .bsp-body{overflow:hidden;height:auto;opacity:1;contain:layout;will-change:height}
         .bsp-body-inner{display:flex;flex-direction:column;min-height:0}
-        .bsp-card.bsp-collapsed .bsp-row{gap:8px;padding-top:6px}
+        .bsp-card.bsp-collapsed .bsp-row{gap:8px;padding-top:0}
         .bsp-card.bsp-collapsed .bsp-art{width:24px;height:24px;border-radius:5px}
         /* while collapsed, freeze the inner animations so they don't relayout/burn CPU behind the hidden panel */
         .bsp-card.bsp-collapsed .bsp-wave i,
@@ -233,8 +233,8 @@ let refreshSpotify = null;
         els.rollBtn = h("button", {
             type: "button",
             class: "bsp-roll-btn",
-            title: isCollapsed ? "Rozwiń odtwarzacz Spotify" : "Zwiń odtwarzacz Spotify",
-            "aria-label": isCollapsed ? "Rozwiń odtwarzacz Spotify" : "Zwiń odtwarzacz Spotify"
+            title: isCollapsed ? "Expand Spotify player" : "Collapse Spotify player",
+            "aria-label": isCollapsed ? "Expand Spotify player" : "Collapse Spotify player"
         }, rollIco);
         els.rollBtn.addEventListener("click", e => {
             e.preventDefault();
@@ -514,14 +514,19 @@ let refreshSpotify = null;
             const hideIdle = api.settings.get("hideIdle", true);
             const compact = !!api.settings.get("compact", false);
             const showProg = api.settings.get("progress", true);
+            const nextCollapsed = !!api.settings.get("collapsed", false);
+            if (nextCollapsed !== isCollapsed) {
+                isCollapsed = nextCollapsed;
+                applyCollapsed(true);
+            }
 
             card.style.display = (!st.running && hideIdle) ? "none" : "";
             card.classList.toggle("playing", st.running && st.playing);
             card.classList.toggle("idle", !st.running);
             card.classList.toggle("compact", compact);
             card.classList.toggle("bsp-collapsed", isCollapsed);
-            els.rollBtn.title = isCollapsed ? "Rozwiń odtwarzacz Spotify" : "Zwiń odtwarzacz Spotify";
-            els.rollBtn.setAttribute("aria-label", isCollapsed ? "Rozwiń odtwarzacz Spotify" : "Zwiń odtwarzacz Spotify");
+            els.rollBtn.title = isCollapsed ? "Expand Spotify player" : "Collapse Spotify player";
+            els.rollBtn.setAttribute("aria-label", isCollapsed ? "Expand Spotify player" : "Collapse Spotify player");
             els.prog.style.display = showProg ? "" : "none";
 
             if (lastLayoutCompact !== compact) {   // compact puts the buttons on the cover row
@@ -667,7 +672,7 @@ let refreshSpotify = null;
     options(api) {
         const set = (k, v) => { api.settings.set(k, v); if (refreshSpotify) refreshSpotify(); };
         return [
-            api.ui.row("Zwiń odtwarzacz (zostaw tylko mini pasek)",
+            api.ui.row("Collapse player into slim bar",
                 api.ui.toggle(api.settings.get("collapsed", false), v => set("collapsed", v))),
             api.ui.row("Hide the card when Spotify isn't running",
                 api.ui.toggle(api.settings.get("hideIdle", true), v => set("hideIdle", v))),

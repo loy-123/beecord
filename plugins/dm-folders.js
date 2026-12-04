@@ -164,12 +164,12 @@
         // ---------- SVG Icons ----------
         const ICONS = {
             folder: (color) => `
-                <svg viewBox="0 0 24 24" class="bdf-icon-svg" style="fill: ${color}; filter: drop-shadow(0 0 5px ${color}44);">
-                    <path d="M20 6h-8l-2-2H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm0 12H4V8h16v10z"/>
+                <svg viewBox="0 0 24 24" class="bdf-icon-svg" style="fill: ${color}; filter: drop-shadow(0 0 4px ${color}66);">
+                    <path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/>
                 </svg>`,
             chevron: `
                 <svg viewBox="0 0 24 24">
-                    <path fill="currentColor" d="M9.29 15.88L13.17 12 9.29 8.12a.996.996 0 1 1 1.41-1.41l4.59 4.59c.39.39.39 1.02 0 1.41L10.7 17.3a.996.996 0 0 1-1.41 0c-.38-.39-.39-1.03 0-1.42z"/>
+                    <path fill="currentColor" d="M16.59 8.59L12 13.17 7.41 8.59 6 10l6 6 6-6z"/>
                 </svg>`,
             settings: `
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
@@ -180,7 +180,7 @@
                     <path d="M15 4V3H9v1H4v2h1v13c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V6h1V4h-5zm2 15H7V6h10v13zM9 8h2v9H9zm4 0h2v9h-2z"/>
                 </svg>`,
             close: `
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
                     <path d="M18.4 4L12 10.4L5.6 4L4 5.6L10.4 12L4 18.4L5.6 20L12 13.6L18.4 20L20 18.4L13.6 12L20 5.6L18.4 4Z"/>
                 </svg>`
         };
@@ -205,41 +205,36 @@
                 position: relative;
             }
 
-            /* Folder Header */
+            /* Folder Header - Native Discord Category Aesthetic */
             .bdf-folder-header {
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
-                height: 36px;
-                padding: 0 10px;
-                margin: 3px 8px 1px 8px;
-                border-radius: 8px;
-                cursor: grab;
+                height: 32px;
+                padding: 0 8px 0 6px;
+                margin: 6px 8px 2px 8px;
+                border-radius: 4px;
+                cursor: pointer;
                 user-select: none;
-                transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+                transition: background 0.15s ease, color 0.15s ease;
                 position: relative;
                 box-sizing: border-box;
-                background: rgba(255, 255, 255, 0.035);
-                border: 1px solid rgba(255, 255, 255, 0.04);
-            }
-            .bdf-folder-header:active {
-                cursor: grabbing;
-                transform: scale(0.99);
+                background: transparent;
+                border: none;
             }
             .bdf-folder-header:hover {
-                background: rgba(255, 255, 255, 0.07);
-                border-color: rgba(255, 255, 255, 0.08);
+                background: var(--background-modifier-hover, rgba(255, 255, 255, 0.04));
             }
             .bdf-folder-header.bdf-drop-hover {
-                background: rgba(240, 178, 50, 0.18) !important;
-                border: 1px dashed #f0b232 !important;
-                box-shadow: 0 0 12px rgba(240, 178, 50, 0.35);
+                background: rgba(88, 101, 242, 0.15) !important;
+                border-radius: 4px;
+                box-shadow: inset 0 0 0 1px #5865f2;
             }
 
             .bdf-left {
                 display: flex;
                 align-items: center;
-                gap: 8px;
+                gap: 6px;
                 min-width: 0;
                 flex: 1;
             }
@@ -247,9 +242,9 @@
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
-                width: 16px;
-                height: 16px;
-                color: #949ba4;
+                width: 14px;
+                height: 14px;
+                color: var(--channels-default, #949ba4);
                 transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), color 0.15s ease;
                 flex-shrink: 0;
             }
@@ -262,40 +257,44 @@
                 transform: rotate(-90deg);
             }
             .bdf-folder-header:hover .bdf-chevron {
-                color: #dbdee1;
+                color: var(--interactive-hover, #dbdee1);
             }
             .bdf-icon-wrap {
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
-                width: 18px;
-                height: 18px;
+                width: 16px;
+                height: 16px;
                 flex-shrink: 0;
             }
             .bdf-icon-svg {
-                width: 16px;
-                height: 16px;
+                width: 14px;
+                height: 14px;
             }
             .bdf-name {
                 font-family: var(--font-primary), "gg sans", "Noto Sans", sans-serif !important;
-                font-size: 13px !important;
+                font-size: 12px !important;
                 font-weight: 700 !important;
-                color: #dbdee1;
+                text-transform: uppercase !important;
+                letter-spacing: 0.02em !important;
+                color: var(--channels-default, #949ba4) !important;
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
-                letter-spacing: 0.2px;
+                transition: color 0.15s ease;
+            }
+            .bdf-folder-header:hover .bdf-name {
+                color: var(--interactive-hover, #dbdee1) !important;
             }
             .bdf-badge {
                 font-size: 10px;
                 font-weight: 700;
-                background: rgba(0, 0, 0, 0.35);
-                color: #949ba4;
+                background: var(--background-modifier-active, rgba(255, 255, 255, 0.08));
+                color: var(--text-muted, #949ba4);
                 padding: 1px 6px;
-                border-radius: 10px;
+                border-radius: 8px;
                 flex-shrink: 0;
                 margin-left: 2px;
-                border: 1px solid rgba(255, 255, 255, 0.05);
             }
             .bdf-unread-dot {
                 width: 8px;
@@ -316,7 +315,7 @@
             .bdf-actions {
                 display: flex;
                 align-items: center;
-                gap: 4px;
+                gap: 2px;
                 opacity: 0;
                 transition: opacity 0.15s ease;
                 flex-shrink: 0;
@@ -327,9 +326,9 @@
             .bdf-btn-action {
                 background: transparent;
                 border: none;
-                color: #949ba4;
+                color: var(--channels-default, #949ba4);
                 cursor: pointer;
-                padding: 4px;
+                padding: 3px;
                 border-radius: 4px;
                 display: inline-flex;
                 align-items: center;
@@ -337,63 +336,73 @@
                 transition: color 0.12s ease, background 0.12s ease;
             }
             .bdf-btn-action:hover {
-                color: #ffffff;
-                background: rgba(255, 255, 255, 0.1);
+                color: var(--interactive-active, #ffffff);
+                background: var(--background-modifier-hover, rgba(255, 255, 255, 0.08));
             }
             .bdf-btn-action.bdf-action-ungroup:hover {
                 color: #f23f42;
                 background: rgba(242, 63, 66, 0.15);
             }
 
-            /* Folder Items Container */
+            /* Folder Items Container with Tree Spine */
             .bdf-folder-items {
                 display: flex;
                 flex-direction: column;
+                position: relative;
                 margin: 0;
-                padding: 1px 0 3px 0;
+                padding: 1px 0 2px 10px;
                 box-sizing: border-box;
+            }
+            .bdf-folder-items::before {
+                content: "";
+                position: absolute;
+                left: 17px;
+                top: 2px;
+                bottom: 8px;
+                width: 2px;
+                background: color-mix(in srgb, var(--bdf-folder-color, #5865f2) 35%, rgba(255, 255, 255, 0.08));
+                border-radius: 1px;
+                pointer-events: none;
             }
             .bdf-folder-header.bdf-collapsed + .bdf-folder-items {
                 display: none;
             }
 
-            /* Exact Native Discord DM Item Styling */
+            /* Native Discord DM Item Styling */
             .bdf-dm-item {
                 display: flex;
                 align-items: center;
                 height: 44px;
                 padding: 0 8px;
-                margin: 1px 8px;
+                margin: 1px 8px 1px 4px;
                 border-radius: 4px;
                 cursor: pointer;
                 user-select: none;
                 position: relative;
                 box-sizing: border-box;
-                background: rgba(255, 255, 255, 0.02);
+                background: transparent;
                 transition: background 0.12s ease;
                 text-decoration: none;
                 color: inherit;
             }
             .bdf-dm-item:hover {
-                background: rgba(255, 255, 255, 0.055);
+                background: var(--background-modifier-hover, rgba(255, 255, 255, 0.04));
             }
             .bdf-dm-item.bdf-selected {
-                background: rgba(255, 255, 255, 0.1);
+                background: var(--background-modifier-selected, rgba(255, 255, 255, 0.08)) !important;
             }
 
-            /* Delicate vertical color pill on left */
+            /* Subtle horizontal branch connecting from tree spine */
             .bdf-dm-item::before {
                 content: "";
                 position: absolute;
-                left: 3px;
-                top: 8px;
-                bottom: 8px;
-                width: 3px;
-                border-radius: 2px;
-                background: var(--bdf-item-color, #f0b232);
-                box-shadow: 0 0 6px var(--bdf-item-glow, rgba(240, 178, 50, 0.35));
+                left: -7px;
+                top: 21px;
+                width: 8px;
+                height: 2px;
+                background: color-mix(in srgb, var(--bdf-item-color, #5865f2) 35%, rgba(255, 255, 255, 0.08));
+                border-radius: 1px;
                 pointer-events: none;
-                z-index: 2;
             }
 
             /* Avatar & Status Indicator */
@@ -403,7 +412,7 @@
                 position: relative;
                 flex-shrink: 0;
                 margin-right: 12px;
-                margin-left: 4px;
+                margin-left: 2px;
             }
             .bdf-dm-avatar {
                 width: 32px;
@@ -420,7 +429,7 @@
                 width: 10px;
                 height: 10px;
                 border-radius: 50%;
-                border: 2px solid #1e1f22;
+                border: 2px solid var(--background-base-lower, var(--background-secondary, #0c0c0c));
                 box-sizing: content-box;
                 display: flex;
                 align-items: center;
@@ -435,14 +444,14 @@
             .bdf-dnd-minus {
                 width: 6px;
                 height: 2px;
-                background: #1e1f22;
+                background: var(--background-base-lower, var(--background-secondary, #0c0c0c));
                 border-radius: 1px;
             }
             .bdf-idle-moon {
                 width: 4px;
                 height: 4px;
                 border-radius: 50%;
-                box-shadow: 2px -1px 0 0 #1e1f22;
+                box-shadow: 2px -1px 0 0 var(--background-base-lower, var(--background-secondary, #0c0c0c));
                 transform: translate(-1px, 1px);
             }
 
@@ -488,6 +497,39 @@
                 flex-shrink: 0;
             }
 
+            .bdf-btn-remove-dm {
+                display: none;
+                align-items: center;
+                justify-content: center;
+                width: 18px;
+                height: 18px;
+                border-radius: 50%;
+                background: transparent;
+                border: none;
+                color: var(--text-muted, #949ba4);
+                cursor: pointer;
+                padding: 0;
+                margin-left: 6px;
+                flex-shrink: 0;
+                transition: color 0.12s, background 0.12s;
+            }
+            .bdf-dm-item:hover .bdf-btn-remove-dm {
+                display: inline-flex;
+            }
+            .bdf-btn-remove-dm:hover {
+                color: var(--interactive-active, #ffffff);
+                background: rgba(255, 255, 255, 0.12);
+            }
+                border-radius: 4px;
+                background: rgba(255, 255, 255, 0.08);
+                color: #b5bac1;
+                font-size: 10px;
+                font-weight: 700;
+                font-family: var(--font-primary), "gg sans", sans-serif;
+                letter-spacing: 0.2px;
+                flex-shrink: 0;
+            }
+
             /* Drag & Drop Visuals */
             .bdf-drag-ghost {
                 position: fixed;
@@ -497,32 +539,32 @@
                 align-items: center;
                 gap: 8px;
                 padding: 6px 12px;
-                background: rgba(18, 19, 22, 0.94);
-                border: 1px solid rgba(240, 178, 50, 0.6);
-                border-radius: 8px;
-                box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6), 0 0 12px rgba(240, 178, 50, 0.35);
-                color: #ffffff;
-                font-size: 14px;
+                background: var(--background-floating, #141414);
+                border: 1px solid var(--brand-500, #9dbfea);
+                border-radius: 6px;
+                box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+                color: var(--header-primary, #f2f3f5);
+                font-size: 13px;
                 font-family: var(--font-primary), "gg sans", sans-serif;
                 font-weight: 600;
                 transform: translate(14px, 14px);
                 backdrop-filter: blur(8px);
             }
             .bdf-drag-ghost img {
-                width: 24px;
-                height: 24px;
+                width: 22px;
+                height: 22px;
                 border-radius: 50%;
                 object-fit: cover;
             }
             .bdf-drag-ghost svg {
-                width: 20px;
-                height: 20px;
+                width: 18px;
+                height: 18px;
             }
             .bdf-drop-combine {
                 position: relative;
-                background: rgba(240, 178, 50, 0.15) !important;
-                border-radius: 6px;
-                box-shadow: inset 0 0 0 2px #f0b232, 0 0 12px rgba(240, 178, 50, 0.35) !important;
+                background: rgba(157, 191, 234, 0.14) !important;
+                border-radius: 4px;
+                box-shadow: inset 0 0 0 1px var(--brand-500, #9dbfea) !important;
             }
             .bdf-drop-combine::after {
                 content: attr(data-bdf-drop-label);
@@ -530,10 +572,11 @@
                 right: 8px;
                 top: 50%;
                 transform: translateY(-50%);
-                font-size: 11px;
+                font-size: 10px;
                 font-weight: 700;
-                color: #f0b232;
-                background: rgba(0, 0, 0, 0.6);
+                color: var(--brand-500, #9dbfea);
+                background: var(--background-floating, #141414);
+                border: 1px solid var(--border-subtle, #202020);
                 padding: 2px 6px;
                 border-radius: 4px;
                 pointer-events: none;
@@ -543,8 +586,8 @@
                 left: 8px;
                 right: 8px;
                 height: 2px;
-                background: #f0b232;
-                box-shadow: 0 0 8px #f0b232;
+                background: var(--brand-500, #9dbfea);
+                box-shadow: 0 0 6px var(--brand-500, #9dbfea);
                 border-radius: 2px;
                 pointer-events: none;
                 z-index: 100;
@@ -554,7 +597,7 @@
             .bdf-modal-backdrop {
                 position: fixed;
                 top: 0; left: 0; right: 0; bottom: 0;
-                background: rgba(0, 0, 0, 0.7);
+                background: rgba(0, 0, 0, 0.72);
                 backdrop-filter: blur(4px);
                 z-index: 10000;
                 display: flex;
@@ -567,58 +610,59 @@
                 to { opacity: 1; }
             }
             .bdf-modal {
-                width: 440px;
+                width: 420px;
                 max-width: 90vw;
-                background: #2b2d31;
-                border-radius: 12px;
-                box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.08);
+                background: var(--modal-background, var(--background-primary, #0f0f0f));
+                border-radius: 8px;
+                border: 1px solid var(--border-subtle, #202020);
+                box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
                 display: flex;
                 flex-direction: column;
                 overflow: hidden;
                 animation: bdfPop 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
             }
             @keyframes bdfPop {
-                from { transform: scale(0.92); opacity: 0; }
+                from { transform: scale(0.94); opacity: 0; }
                 to { transform: scale(1); opacity: 1; }
             }
             .bdf-modal-header {
-                padding: 18px 20px 14px 20px;
+                padding: 16px 18px 12px 18px;
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
-                border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+                border-bottom: 1px solid var(--border-subtle, #202020);
             }
             .bdf-modal-title {
-                font-size: 17px;
+                font-size: 16px;
                 font-weight: 700;
-                color: #f2f3f5;
+                color: var(--header-primary, #f2f3f5);
                 display: flex;
                 align-items: center;
                 gap: 8px;
                 font-family: var(--font-primary), "gg sans", sans-serif;
             }
             .bdf-modal-title svg {
-                width: 20px;
-                height: 20px;
+                width: 18px;
+                height: 18px;
             }
             .bdf-btn-close {
                 background: transparent;
                 border: none;
-                color: #949ba4;
+                color: var(--text-muted, #949ba4);
                 cursor: pointer;
                 padding: 4px;
-                border-radius: 6px;
+                border-radius: 4px;
                 display: flex;
                 align-items: center;
                 justify-content: center;
                 transition: color 0.12s, background 0.12s;
             }
             .bdf-btn-close:hover {
-                color: #ffffff;
-                background: rgba(255, 255, 255, 0.08);
+                color: var(--interactive-active, #ffffff);
+                background: var(--background-modifier-hover, rgba(255, 255, 255, 0.08));
             }
             .bdf-modal-body {
-                padding: 20px;
+                padding: 18px;
                 display: flex;
                 flex-direction: column;
                 gap: 16px;
@@ -629,64 +673,64 @@
                 gap: 8px;
             }
             .bdf-label {
-                font-size: 12px;
+                font-size: 11px;
                 font-weight: 700;
-                color: #b5bac1;
+                color: var(--header-secondary, #b5bac1);
                 text-transform: uppercase;
-                letter-spacing: 0.4px;
+                letter-spacing: 0.04em;
                 font-family: var(--font-primary), "gg sans", sans-serif;
             }
             .bdf-input-name {
-                background: #1e1f22;
-                border: 1px solid rgba(255, 255, 255, 0.08);
-                border-radius: 6px;
-                padding: 10px 12px;
+                background: var(--input-background, var(--background-tertiary, #181818));
+                border: 1px solid var(--border-subtle, #202020);
+                border-radius: 4px;
+                padding: 9px 11px;
                 font-size: 14px;
-                color: #f2f3f5;
+                color: var(--text-normal, #f2f3f5);
                 font-family: var(--font-primary), "gg sans", sans-serif;
                 outline: none;
                 transition: border-color 0.15s ease, box-shadow 0.15s ease;
             }
             .bdf-input-name:focus {
-                border-color: #5865f2;
+                border-color: var(--brand-500, #5865f2);
                 box-shadow: 0 0 0 2px rgba(88, 101, 242, 0.25);
             }
             .bdf-color-grid {
                 display: grid;
                 grid-template-columns: repeat(5, 1fr);
-                gap: 10px;
+                gap: 8px;
             }
             .bdf-color-swatch {
-                height: 38px;
-                border-radius: 8px;
+                height: 34px;
+                border-radius: 6px;
                 border: 2px solid transparent;
                 cursor: pointer;
                 position: relative;
                 transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
             }
             .bdf-color-swatch:hover {
-                transform: scale(1.06);
+                transform: scale(1.05);
             }
             .bdf-color-swatch.bdf-selected {
                 border-color: #ffffff;
-                transform: scale(1.08);
-                box-shadow: 0 0 10px rgba(255, 255, 255, 0.4);
+                transform: scale(1.06);
+                box-shadow: 0 0 8px rgba(255, 255, 255, 0.35);
             }
             .bdf-custom-color-row {
                 display: flex;
                 align-items: center;
                 gap: 10px;
                 margin-top: 4px;
-                background: #1e1f22;
-                padding: 8px 12px;
-                border-radius: 6px;
-                border: 1px solid rgba(255, 255, 255, 0.05);
+                background: var(--input-background, var(--background-tertiary, #181818));
+                padding: 7px 11px;
+                border-radius: 4px;
+                border: 1px solid var(--border-subtle, #202020);
             }
             .bdf-color-picker-input {
-                width: 32px;
-                height: 32px;
+                width: 28px;
+                height: 28px;
                 border: none;
-                border-radius: 6px;
+                border-radius: 4px;
                 cursor: pointer;
                 background: transparent;
                 padding: 0;
@@ -695,20 +739,20 @@
                 font-family: monospace;
                 font-size: 13px;
                 font-weight: 700;
-                color: #dbdee1;
+                color: var(--text-normal, #dbdee1);
             }
             .bdf-modal-footer {
-                padding: 14px 20px 18px 20px;
+                padding: 12px 18px 16px 18px;
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
-                background: #232428;
-                border-top: 1px solid rgba(255, 255, 255, 0.04);
+                background: var(--modal-footer-background, var(--background-secondary, #0c0c0c));
+                border-top: 1px solid var(--border-subtle, #202020);
             }
             .bdf-btn {
-                padding: 8px 18px;
-                border-radius: 6px;
-                font-size: 14px;
+                padding: 7px 16px;
+                border-radius: 4px;
+                font-size: 13px;
                 font-weight: 600;
                 cursor: pointer;
                 border: none;
@@ -720,13 +764,13 @@
             }
             .bdf-btn-cancel {
                 background: transparent;
-                color: #ffffff;
+                color: var(--text-normal, #dbdee1);
             }
             .bdf-btn-cancel:hover {
                 text-decoration: underline;
             }
             .bdf-btn-ungroup {
-                background: rgba(242, 63, 66, 0.15);
+                background: rgba(242, 63, 66, 0.14);
                 color: #f23f42;
                 border: 1px solid rgba(242, 63, 66, 0.3);
             }
@@ -849,17 +893,17 @@
                     <div class="bdf-modal-header">
                         <div class="bdf-modal-title">
                             ${ICONS.folder(curColor)}
-                            <span>${isNew ? "Utwórz folder DM" : "Edytuj folder DM"}</span>
+                            <span>${isNew ? "Create DM Folder" : "Edit DM Folder"}</span>
                         </div>
                         <button type="button" class="bdf-btn-close">${ICONS.close}</button>
                     </div>
                     <div class="bdf-modal-body">
                         <div class="bdf-field">
-                            <label class="bdf-label">Nazwa folderu</label>
-                            <input type="text" class="bdf-input-name" placeholder="np. Przyjaciele, Praca, Gry..." value="${(folder.name || "Folder").replace(/"/g, '&quot;')}" maxlength="32">
+                            <label class="bdf-label">Folder Name</label>
+                            <input type="text" class="bdf-input-name" placeholder="e.g. Friends, Work, Gaming..." value="${(folder.name || "Folder").replace(/"/g, '&quot;')}" maxlength="32">
                         </div>
                         <div class="bdf-field">
-                            <label class="bdf-label">Kolor folderu</label>
+                            <label class="bdf-label">Folder Color</label>
                             <div class="bdf-color-grid"></div>
                             <div class="bdf-custom-color-row">
                                 <input type="color" class="bdf-color-picker-input" value="${curColor}">
@@ -868,10 +912,10 @@
                         </div>
                     </div>
                     <div class="bdf-modal-footer">
-                        ${!isNew ? `<button type="button" class="bdf-btn bdf-btn-ungroup">Rozgrupuj</button>` : `<div></div>`}
+                        ${!isNew ? `<button type="button" class="bdf-btn bdf-btn-ungroup">Ungroup</button>` : `<div></div>`}
                         <div style="display: flex; gap: 8px;">
-                            <button type="button" class="bdf-btn bdf-btn-cancel">Anuluj</button>
-                            <button type="button" class="bdf-btn bdf-btn-save">Zapisz</button>
+                            <button type="button" class="bdf-btn bdf-btn-cancel">Cancel</button>
+                            <button type="button" class="bdf-btn bdf-btn-save">Save</button>
                         </div>
                     </div>
                 </div>
@@ -1028,12 +1072,12 @@
                 const block = document.createElement("div");
                 block.className = "bdf-folder-block";
                 block.setAttribute("data-folder-id", folder.id);
+                block.style.setProperty("--bdf-folder-color", folder.color);
 
                 // Header
                 const header = document.createElement("div");
                 header.className = "bdf-folder-header" + (folder.collapsed ? " bdf-collapsed" : "");
                 header.setAttribute("data-folder-id", folder.id);
-                header.style.setProperty("--bdf-folder-color", folder.color);
 
                 // Unread check
                 let hasUnread = false;
@@ -1054,13 +1098,13 @@
                         <span class="bdf-icon-wrap">${ICONS.folder(folder.color)}</span>
                         <span class="bdf-name" title="${folder.name.replace(/"/g, '&quot;')}">${folder.name}</span>
                         <span class="bdf-badge">${folder.channelIds.length}</span>
-                        ${hasUnread && folder.collapsed ? `<span class="bdf-unread-dot" title="Nowa wiadomość w folderze!"></span>` : ``}
+                        ${hasUnread && folder.collapsed ? `<span class="bdf-unread-dot" title="New message in folder!"></span>` : ``}
                     </div>
                     <div class="bdf-actions">
-                        <button type="button" class="bdf-btn-action bdf-action-edit" title="Edytuj folder (nazwa / kolor)">
+                        <button type="button" class="bdf-btn-action bdf-action-edit" title="Edit folder (name / color)">
                             ${ICONS.settings}
                         </button>
-                        <button type="button" class="bdf-btn-action bdf-action-ungroup" title="Rozgrupuj folder">
+                        <button type="button" class="bdf-btn-action bdf-action-ungroup" title="Ungroup folder">
                             ${ICONS.trash}
                         </button>
                     </div>
@@ -1144,6 +1188,21 @@
                             ${clanHtml}
                         </div>
                     `;
+
+                    // Quick remove "x" button on hover
+                    const removeBtn = document.createElement("button");
+                    removeBtn.type = "button";
+                    removeBtn.className = "bdf-btn-remove-dm";
+                    removeBtn.title = "Remove from folder";
+                    removeBtn.setAttribute("aria-label", "Remove from folder");
+                    removeBtn.innerHTML = ICONS.close;
+                    removeBtn.addEventListener("click", (e) => {
+                        e.stopPropagation();
+                        folder.channelIds = (folder.channelIds || []).filter(id => id !== chId);
+                        saveState();
+                        reconcileFolders();
+                    });
+                    itemEl.appendChild(removeBtn);
 
                     // Click to navigate
                     itemEl.addEventListener("click", () => {
@@ -1421,7 +1480,7 @@
 
                     if (hitAction === "CREATE_FOLDER" && hitTarget) {
                         hitTarget.classList.add("bdf-drop-combine");
-                        hitTarget.setAttribute("data-bdf-drop-label", "+ Nowy Folder");
+                        hitTarget.setAttribute("data-bdf-drop-label", "+ New Folder");
                     } else if (hitAction === "ADD_TO_FOLDER" && hitTarget) {
                         hitTarget.classList.add("bdf-drop-hover");
                     } else if (hitAction === "ADD_TO_FOLDER_VIA_ITEM" && hitTarget) {
@@ -1478,8 +1537,8 @@
                     if (targetChId && targetChId !== draggedChannelId) {
                         const newFolder = {
                             id: "dmf_" + Math.random().toString(36).slice(2, 9),
-                            name: "Nowy Folder",
-                            color: "#f0b232",
+                            name: "New Folder",
+                            color: "#9dbfea",
                             collapsed: false,
                             channelIds: [draggedChannelId, targetChId]
                         };
@@ -1665,14 +1724,14 @@
         return [
             note("Two ways to organize DMs into folders:\n  1) Drag a DM onto a folder (or onto another DM to make a new folder).\n  2) Hold the key below and right-click a DM to pick a folder (or make a new one). Right-click a folder header to rename / recolor it."),
             select ? row("Quick “Add to folder” menu", select([["shift", "Shift + right-click"], ["ctrl", "Ctrl + right-click"], ["alt", "Alt + right-click"]], api.settings.get("menuKey", "shift"), v => api.settings.set("menuKey", v))) : null,
-            note("Przeciągaj foldery lub DM-y lewym przyciskiem myszy, aby je sortować, łączyć w foldery, dodawać i wyjmować! Kliknij prawym przyciskiem myszy na nagłówek folderu, aby zmienić nazwę lub kolor."),
-            row("Resetuj wszystkie foldery", (() => {
+            note("Drag and drop folders or DMs with left click to sort, merge into folders, add or remove them. Right-click a folder header to edit name or color."),
+            row("Reset all folders", (() => {
                 const b = h("button", {
                     type: "button",
                     style: "padding: 6px 14px; background: #f23f42; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-weight: 600;"
-                }, "Wyczyść foldery DM");
+                }, "Clear DM Folders");
                 b.addEventListener("click", () => {
-                    if (confirm("Czy na pewno chcesz usunąć wszystkie foldery DM? Twoje wiadomości nie zostaną usunięte, a DM-y powrócą na listę główną.")) {
+                    if (confirm("Are you sure you want to remove all DM folders? Your messages will not be deleted, and DMs will return to the main list.")) {
                         api.settings.set("folders", []);
                         location.reload();
                     }
