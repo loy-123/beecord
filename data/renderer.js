@@ -1342,7 +1342,8 @@
     #blxstncord-panel .ig-xmas-lights,#bc-global-lights{position:absolute;top:0;left:0;right:0;height:24px;pointer-events:none;z-index:3;overflow:hidden}
     #bc-global-lights{position:fixed;top:0;left:72px;right:148px;height:22px;z-index:9991;contain:strict}
     #bc-global-snow{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:9990;display:block;contain:strict}
-    #bc-home-santa-hat{position:absolute;top:-2px;right:6px;width:20px;height:16px;pointer-events:none;z-index:4;transform:rotate(18deg)}
+    #bc-home-cloud{width:30px;height:22.5px;display:block;pointer-events:none;object-fit:contain}
+    #bc-home-santa-hat{position:absolute;top:2px;left:50%;margin-left:-3px;width:18px;height:15px;pointer-events:none;z-index:4;transform:rotate(15deg);filter:drop-shadow(0 1px 2px rgba(0,0,0,.45))}
     [data-bc-xmas="off"] #bc-global-lights,[data-bc-xmas="off"] #bc-global-snow,[data-bc-xmas="off"] #bc-home-santa-hat{display:none!important}
     #blxstncord-panel .ig-xmas-wire,#bc-global-lights .ig-xmas-wire{position:absolute;top:0;left:0;width:100%;height:18px;display:block}
     #blxstncord-panel .ig-xmas-bulb,#bc-global-lights .ig-xmas-bulb{position:absolute;transform:translateX(-50%);width:7px;height:11px;display:flex;flex-direction:column;align-items:center}
@@ -1767,6 +1768,22 @@
         else setTimeout(renderStatic, 0);
     }
 
+    const HOME_CLOUD_PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAABgCAYAAADVenpJAAAFe0lEQVR42u2d+2scVRTH5y8ILCRCIAg1v5j84iM/dNVCUStSq5VkDVI1/mBLUVGj9KGiKUVaHyQtFR9tI4gKalVsfCCNtRRaS2utjzbWJ9r6aHzURov+AcdznTM62Z3pPjKzufee7xc+bJZNNjtnvrP3zr3nnhsQUaCIgrLjrQqCAAMgCDAAgAEADABgAO9pY3qYhUwfcx5zAVNiepnF8hwG8IQW5jrmaeYtZpKq6zfmAHNIHp9jroYB3GIp8xTzNWWj08xLzMUwgL10MSuYg5SfTokRlsAAdrGKmaLmaq8PTYPrJ/4yZjfNnv5mnnS5aXD55A8xf5AdMkZYBAM0hznMVrJPxozrmQ4YID8uZCbIbo3BAPn18g+TGxp1ZerZpSv/CLmlF2XkEQbIIInjILmpjTDAzDDj8s+T21oBAzTOEXJf5u5gHgxQP/PIH+1nFsAA9c3ijZN/ugYGqI3V5KdugAFq6/Uf89QAT8AA1SmRv/qSaYcB0jmHwkwcnzUEA6RzN/mvAzBAOptJh3phgErmU5iQqUFbYYBK+kiP9sAAlQySLnXCANMZVWaAK2CAkLPlcUyZAe6EAabzmTIDjMIA0zFLsD5XZIB3YYBKFigywPsaDNAmnZ1emQkbYV5mtjGvxNgmr9WS/XPCEwNM2JAzmNcbb5ETmkUun5kb2BF7vtyDNLHouLz6BjALIpYx7+QQrCnpJN7DbPLkG2Af00/h+sLuMpwygEnZfow53qTATZH/+or5lNklneOSXGAtthngEeavWQ7WSSWdxp8ozCd4lTJcdNLoH5rcttctCcyk5A++IJMs4wrM8CHzAIXrJJtqgDYpt2KbdsfaznHSo0k5H8VmGMCkMm23/KpYRzr1g/QTcjPAnJx691C2Ms3y+VkbYC65t0LnY8UmmKin1F21X7iN+RkXlnM6KWMyMzKAudXY6XggNH8TmH7BVY0aYJjC7FXfdFqZCU5Vq2SW9sJ+fIt6ox+Zc+sxQFeNJVVdkpk8ekaxCT5IGytIave3exiAndIz1qxjSXMJ5QYY8TgAW9AaVHYK4086LSq8COWj985kgOsVBMCsPDqq3AQrkwxQ8PS2r1xmbr2VuYv5VqkBzMDeteUGmKvk4L+JzaUXFY4LRHo4boCCJBlo0YAcfL9iA3wS3RGYQFyp7OB3yNT2d8r7ApdHBrhU2YGbQa77cEMQVioxBrgRsVCpXZEBRhQe/BTO/7+zhe3GAM8qPHgzTXyT4k5gpEcDyT/XpjcoTCLVrg2BkgGgpI7gAM4/PWgM8IXSgz+K80+bArSDqjUcIAaqtVZrJxAKdX8g6UKQTt2qdSAICnVzIJsaQTpVjNb4Q6QyXbwQyIDI74iHOr1GMhnUL7tfQ7p0R2SAXsSCNC4e7YoM0C61+35FXNTo7aS08LWIixrdkmSAhYiLCpkSdGclGQDz4zq0OW1lEAxAKhbGFNIMUJAE0cOIk7e6qJb6APMpmyLPEFlXI6Gl1gohHZ7WCdCq9Y0UiWpVmi9IHu5U2tpombhuKVAMkbM1hYszLRQ5aEFFcKh+/Sn9uUxKxY7BBM7poyxrBZumYIPCvf1clTlXPXmUiy/KPDLGCsjK+j9mWv/NZmwYsVyqUEJkRfXTNRQO5PXI7G7uBuiQNfZm5PAh0l2Td7a0l3mcqpSCbdauYWaE6V4KcwqQXUS5LmvfSHXuCdCsbeNMR3EPhdu6LaJw6PEXGIJmUs3L7NPwPf2/1ewlru0cWpQClAOyqdMqpi+BUuxxdSwIwym/MyiDHPuk4lX56/H3HpKh0CUp/3uZ7GraVwOllJ/XxcqulKp8njO9Z0S/tOUtsk9Tdx5bxtm4d3DE7RRWLltq6edLotOhz/qfAf4BvUydQr2ZNn0AAAAASUVORK5CYII=";
+    function ensureHomeCloud() {
+        if (SAFE_MODE) return;
+        const home = document.querySelector('[data-list-item-id="guildsnav___home"]');
+        if (!home) return;
+        const wrap = home.querySelector('[class*="childWrapper_"]') || home;
+        const clyde = wrap.querySelector('svg:not(#bc-home-santa-hat)');
+        if (clyde && clyde.style.display !== "none") clyde.style.display = "none";
+        const host = clyde ? clyde.parentElement : wrap;
+        if (!host) return;
+        const cur = document.getElementById("bc-home-cloud");
+        if (cur && cur.parentElement === host) return;
+        if (cur) cur.remove();
+        host.append(h("img", { id: "bc-home-cloud", src: HOME_CLOUD_PNG, alt: "" }));
+    }
+
     function ensureHomeSantaHat() {
         const active = !SAFE_MODE && isXmasOn();
         const existing = document.getElementById("bc-home-santa-hat");
@@ -1783,6 +1800,7 @@
     }
 
     function syncGlobalXmas() {
+        ensureHomeCloud();
         const active = !SAFE_MODE && isXmasOn();
         const lightsEl = document.getElementById("bc-global-lights");
         const snowEl = document.getElementById("bc-global-snow");
