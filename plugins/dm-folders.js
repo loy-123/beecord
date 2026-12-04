@@ -19,9 +19,14 @@
     start(api) {
         let running = true;
         let reconcileTimer = null;
+        let slowReconcileTimer = null;
         let mutationObserver = null;
         let observedUl = null;
         let lastTopHeight = 0;
+        let lastUlChildCount = 0;
+        let unfiledLimit = 50;
+        let lastUnfiledTotal = 0;
+        let lastUnfiledIds = [];
         let lastRenderSig = "";
         let justDragged = false;
         let cachedChannels = {};
@@ -615,6 +620,24 @@
             .bdf-unfiled-list .bdf-dm-item::before {
                 display: none;
             }
+            .bdf-load-more {
+                margin: 6px 12px 10px;
+                padding: 7px 10px;
+                border-radius: 4px;
+                border: 1px solid var(--border-subtle, #202020);
+                background: var(--background-modifier-hover, rgba(255, 255, 255, 0.04));
+                color: var(--channels-default, #949ba4);
+                font-family: var(--font-primary), "gg sans", sans-serif;
+                font-size: 12px;
+                font-weight: 600;
+                text-align: center;
+                cursor: pointer;
+                transition: background 0.12s ease, color 0.12s ease;
+            }
+            .bdf-load-more:hover {
+                background: var(--background-modifier-active, rgba(255, 255, 255, 0.08));
+                color: var(--interactive-active, #ffffff);
+            }
 
             /* Prevent Discord's virtualizer spacers from leaving giant gaps or jumping when scrolled */
             ul.bdf-managed-ul {
@@ -898,14 +921,13 @@
         let navUtils = null;
         let storesWired = false;
 
-        function wireStore(st) {
+        function wireStore(st, fn) {
             if (!st || st.__bdf_wired || typeof st.addChangeListener !== "function") return;
             st.__bdf_wired = true;
-            const onChange = () => scheduleReconcile();
             try {
-                st.addChangeListener(onChange);
+                st.addChangeListener(fn);
                 storeCleanups.push(() => {
-                    try { st.removeChangeListener(onChange); } catch { }
+                    try { st.removeChangeListener(fn); } catch { }
                     delete st.__bdf_wired;
                 });
             } catch { }
@@ -937,14 +959,14 @@
 
             if (!storesWired && (stores.presence || stores.channels || stores.privateSort)) {
                 storesWired = true;
-                wireStore(stores.channels);
-                wireStore(stores.privateSort);
-                wireStore(stores.users);
-                wireStore(stores.presence);
-                wireStore(stores.readState);
-                wireStore(stores.relationship);
-                wireStore(stores.selected);
-                wireStore(stores.pinned);
+                wireStore(stores.channels, () => scheduleReconcile(200));
+                wireStore(stores.privateSort, () => scheduleReconcile(150));
+                wireStore(stores.selected, () => syncSelectionOnly());
+                wireStore(stores.users, () => scheduleSlowReconcile());
+                wireStore(stores.presence, () => scheduleSlowReconcile());
+                wireStore(stores.readState, () => scheduleSlowReconcile());
+                wireStore(stores.relationship, () => scheduleSlowReconcile());
+                wireStore(stores.pinned, () => scheduleReconcile(200));
             }
         }
         resolveStores();
@@ -953,8 +975,9 @@
             // Kept as a no-op hook for saveState() compatibility; .bdf-managed-ul handles hiding Discord's virtualized rows.
         }
 
-        // ---------- Extract Channels & Live Status from React Fiber ----------
+        // ---------- Extract Channels & Live Status from React Fiber (only when Flux stores are unavailable) ----------
         function extractChannelsFromFiber(ul) {
+            if (stores.channels && stores.privateSort && stores.presence) return;
             try {
                 if (!ul) return;
                 const key = Object.keys(ul).find(k => k.startsWith("__reactFiber$") || k.startsWith("__reactInternalInstance$"));
@@ -975,24 +998,25 @@
                     cur = cur.return;
                 }
 
-                // Scan live rendered DM items in the DOM as an extra fallback
-                const renderedLis = ul.querySelectorAll('li:has(a[href*="/channels/@me/"])');
-                for (const li of renderedLis) {
-                    const a = li.querySelector('a[href*="/channels/@me/"]');
-                    const chId = getChannelIdFromHref(a ? a.getAttribute("href") : null);
-                    if (!chId) continue;
+                if (!stores.presence) {
+                    const renderedLis = ul.querySelectorAll('li:has(a[href*="/channels/@me/"])');
+                    for (const li of renderedLis) {
+                        const a = li.querySelector('a[href*="/channels/@me/"]');
+                        const chId = getChannelIdFromHref(a ? a.getAttribute("href") : null);
+                        if (!chId) continue;
 
-                    const lKey = Object.keys(li).find(k => k.startsWith("__reactFiber$"));
-                    let lCur = lKey ? li[lKey] : null;
-                    while (lCur) {
-                        if (lCur.memoizedProps && lCur.memoizedProps.status) {
-                            cachedStatus[chId] = {
-                                status: String(lCur.memoizedProps.status).toLowerCase(),
-                                isMobile: !!lCur.memoizedProps.isMobile
-                            };
-                            break;
+                        const lKey = Object.keys(li).find(k => k.startsWith("__reactFiber$"));
+                        let lCur = lKey ? li[lKey] : null;
+                        while (lCur) {
+                            if (lCur.memoizedProps && lCur.memoizedProps.status) {
+                                cachedStatus[chId] = {
+                                    status: String(lCur.memoizedProps.status).toLowerCase(),
+                                    isMobile: !!lCur.memoizedProps.isMobile
+                                };
+                                break;
+                            }
+                            lCur = lCur.return;
                         }
-                        lCur = lCur.return;
                     }
                 }
             } catch { }
@@ -1029,7 +1053,7 @@
             }
 
             try {
-                if (stores.channels && typeof stores.channels.getMutablePrivateChannels === "function") {
+                if (out.length === 0 && stores.channels && typeof stores.channels.getMutablePrivateChannels === "function") {
                     const map = stores.channels.getMutablePrivateChannels() || {};
                     const extra = Object.values(map).sort((a, b) => {
                         const la = a && a.lastMessageId ? BigInt(a.lastMessageId) : 0n;
@@ -1040,7 +1064,7 @@
                 }
             } catch { }
 
-            if (ul) {
+            if (out.length === 0 && ul) {
                 ul.querySelectorAll('a[href*="/channels/@me/"]').forEach(a => {
                     pushId(getChannelIdFromHref(a.getAttribute("href")));
                 });
@@ -1382,6 +1406,7 @@
 
             itemEl.addEventListener("click", () => {
                 if (justDragged) return;
+                syncSelectionOnly(chId);
                 const liveUl = getDMListUl() || ul;
                 const nativeA = liveUl && liveUl.querySelector(`a[href*="/channels/@me/${chId}"]`);
                 if (nativeA) {
@@ -1392,7 +1417,6 @@
                     history.pushState(null, "", `/channels/@me/${chId}`);
                     window.dispatchEvent(new PopStateEvent("popstate"));
                 }
-                setTimeout(() => reconcileFolders(), 80);
             });
 
             itemEl.addEventListener("contextmenu", (e) => {
@@ -1413,7 +1437,95 @@
             return { el: itemEl, info, isUnread };
         }
 
-        // ---------- Reconcile Folders + Full Unfiled DM List (Virtualizer-safe) ----------
+        function getActiveChannelId() {
+            try {
+                if (stores.selected && stores.selected.getChannelId) {
+                    const id = stores.selected.getChannelId();
+                    if (id) return String(id);
+                }
+            } catch { }
+            const m = (window.location.pathname || "").match(/\/channels\/@me\/(\d+)/);
+            return m ? m[1] : "";
+        }
+
+        function syncSelectionOnly(forcedChId) {
+            const rootContainer = document.getElementById("bdf-folders-container");
+            if (!rootContainer) return;
+            const activeChId = forcedChId ? String(forcedChId) : getActiveChannelId();
+            const prev = rootContainer.querySelectorAll(".bdf-dm-item.bdf-selected");
+            prev.forEach(el => {
+                if (el.getAttribute("data-channel-id") !== activeChId) el.classList.remove("bdf-selected");
+            });
+            if (activeChId) {
+                const next = rootContainer.querySelectorAll(`.bdf-dm-item[data-channel-id="${activeChId}"]`);
+                next.forEach(el => {
+                    el.classList.add("bdf-selected");
+                    el.classList.remove("bdf-unread");
+                });
+            }
+        }
+
+        function isChannelUnreadFast(chId, ul) {
+            try {
+                if (stores.readState) {
+                    if (stores.readState.getMentionCount && stores.readState.getMentionCount(chId) > 0) return true;
+                    if (stores.readState.hasUnread && stores.readState.hasUnread(chId)) return true;
+                }
+            } catch { }
+            if (ul) {
+                const nativeA = ul.querySelector(`a[href*="/channels/@me/${chId}"]`);
+                const nativeLi = nativeA && (nativeA.closest("li") || nativeA.parentElement);
+                if (nativeLi && nativeLi.querySelector('[class*="badge_"], [class*="numberBadge_"], [class*="unread_"]')) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function appendMoreUnfiled(step = 50) {
+            const unfiledContainer = document.getElementById("bdf-unfiled-section");
+            const ul = getDMListUl();
+            if (!unfiledContainer || !ul || unfiledLimit >= lastUnfiledIds.length) return;
+            const start = unfiledLimit;
+            const end = Math.min(lastUnfiledIds.length, start + step);
+            unfiledLimit = end;
+            const activeChId = getActiveChannelId();
+            const oldBtn = unfiledContainer.querySelector(".bdf-load-more");
+            if (oldBtn) oldBtn.remove();
+            const frag = document.createDocumentFragment();
+            for (let i = start; i < end; i++) {
+                frag.appendChild(createDMItemEl(lastUnfiledIds[i], ul, null, activeChId).el);
+            }
+            if (end < lastUnfiledIds.length) {
+                frag.appendChild(makeLoadMoreBtn(lastUnfiledIds.length - end));
+            }
+            unfiledContainer.appendChild(frag);
+        }
+
+        function makeLoadMoreBtn(remaining) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "bdf-load-more";
+            btn.textContent = `Show more (${remaining} more)`;
+            btn.addEventListener("click", (e) => {
+                e.stopPropagation();
+                appendMoreUnfiled(60);
+            });
+            return btn;
+        }
+
+        function ensureScrollPaging(scroller) {
+            if (!scroller || scroller.__bdf_scroll_paging) return;
+            scroller.__bdf_scroll_paging = true;
+            scroller.addEventListener("scroll", () => {
+                if (!running || unfiledLimit >= lastUnfiledTotal) return;
+                if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 450) {
+                    appendMoreUnfiled(50);
+                }
+            }, { passive: true });
+        }
+
+        // ---------- Reconcile Folders + Windowed Unfiled DM List (Virtualizer-safe & Fast) ----------
         function reconcileFolders() {
             if (!running) return;
             try {
@@ -1421,6 +1533,8 @@
                 if (!ul || !ul.parentElement) return;
 
                 const host = ul.parentElement;
+                const scroller = ul.closest('[class*="scroller_"]') || host;
+                ensureScrollPaging(scroller);
 
                 resolveStores();
                 extractChannelsFromFiber(ul);
@@ -1440,26 +1554,24 @@
                     ul.classList.remove("bdf-managed-ul");
                     ul.style.removeProperty("--bdf-ul-min-h");
                     lastRenderSig = "";
+                    lastUnfiledIds = [];
+                    lastUnfiledTotal = 0;
                     if (rootContainer) rootContainer.remove();
                     return;
                 }
 
-                // Manage Discord's virtualizer ul so Friends & Direct Messages don't jump when scrolled off-screen
+                // Measure Friends + Direct Messages top section height cleanly without layout thrashing
                 ul.classList.add("bdf-managed-ul");
                 const headerAnchor = ul.querySelector('[class*="privateChannelsHeaderContainer"]') || ul.querySelector('h2');
                 if (headerAnchor && headerAnchor.isConnected) {
-                    let topH = 0;
-                    for (const child of ul.children) {
-                        if (child.nodeType !== 1) continue;
-                        if (child.matches('li:has(a[href*="/channels/@me/"])')) continue;
-                        if (child.style && child.style.height && !child.querySelector("h2, a, button")) continue;
-                        const cs = getComputedStyle(child);
-                        if (cs.display === "none") continue;
-                        topH += child.offsetHeight + parseFloat(cs.marginTop || 0) + parseFloat(cs.marginBottom || 0);
-                    }
-                    if (topH > 20) {
-                        lastTopHeight = Math.ceil(topH);
-                        ul.style.setProperty("--bdf-ul-min-h", lastTopHeight + "px");
+                    const childCount = ul.children.length;
+                    if (lastTopHeight === 0 || childCount !== lastUlChildCount) {
+                        lastUlChildCount = childCount;
+                        const topH = headerAnchor.getBoundingClientRect().bottom - ul.getBoundingClientRect().top;
+                        if (topH > 20) {
+                            lastTopHeight = Math.ceil(topH);
+                            ul.style.setProperty("--bdf-ul-min-h", lastTopHeight + "px");
+                        }
                     }
                 } else if (lastTopHeight > 0) {
                     ul.style.setProperty("--bdf-ul-min-h", lastTopHeight + "px");
@@ -1477,35 +1589,51 @@
                     host.insertBefore(rootContainer, ul.nextSibling);
                 }
 
-                const pathMatch = (window.location.pathname || "").match(/\/channels\/@me\/(\d+)/);
-                const activeChId = (stores.selected && stores.selected.getChannelId && stores.selected.getChannelId()) || (pathMatch && pathMatch[1]) || "";
+                const activeChId = getActiveChannelId();
 
                 const folderedSet = new Set();
                 visibleFolders.forEach(f => f.channelIds.forEach(id => folderedSet.add(String(id))));
                 const allDMIds = getAllDMChannelIds(ul);
                 const unfiledIds = allDMIds.filter(id => !folderedSet.has(id));
+                lastUnfiledIds = unfiledIds;
+                lastUnfiledTotal = unfiledIds.length;
 
-                // Build deterministic render signature so scrolling / idle ticks never flash or destroy loaded avatars
+                const shownUnfiledIds = unfiledIds.slice(0, unfiledLimit);
+
+                // Build deterministic render signature ONLY for visible items (skip collapsed folder internals!)
                 const sigParts = [];
+                const folderMeta = [];
                 for (const f of visibleFolders) {
-                    const memParts = f.channelIds.map(id => {
-                        const info = getChannelInfo(id);
-                        return `${id}:${info.name}:${info.avatar}:${info.status}:${info.isMobile ? 1 : 0}:${info.unreadCount}:${info.hasUnread ? 1 : 0}:${info.subtext}`;
-                    });
-                    sigParts.push(`F|${f.id}|${f.name}|${f.color}|${f.collapsed ? 1 : 0}|${memParts.join(",")}`);
+                    if (f.collapsed) {
+                        let anyUnread = false;
+                        for (const id of f.channelIds) {
+                            if (isChannelUnreadFast(id, ul)) { anyUnread = true; break; }
+                        }
+                        sigParts.push(`FC|${f.id}|${f.name}|${f.color}|${f.channelIds.length}|${anyUnread ? 1 : 0}`);
+                        folderMeta.push({ folder: f, hasUnread: anyUnread, infos: null });
+                    } else {
+                        const infos = [];
+                        const memParts = [];
+                        let anyUnread = false;
+                        for (const id of f.channelIds) {
+                            const info = getChannelInfo(id);
+                            if (info.hasUnread || info.unreadCount > 0) anyUnread = true;
+                            infos.push({ id, info });
+                            memParts.push(`${id}:${info.name}:${info.avatar}:${info.status}:${info.isMobile ? 1 : 0}:${info.unreadCount}:${info.hasUnread ? 1 : 0}:${info.subtext}`);
+                        }
+                        sigParts.push(`FO|${f.id}|${f.name}|${f.color}|${memParts.join(",")}`);
+                        folderMeta.push({ folder: f, hasUnread: anyUnread, infos });
+                    }
                 }
-                for (const id of unfiledIds) {
+                for (const id of shownUnfiledIds) {
                     const info = getChannelInfo(id);
                     sigParts.push(`U|${id}:${info.name}:${info.avatar}:${info.status}:${info.isMobile ? 1 : 0}:${info.unreadCount}:${info.hasUnread ? 1 : 0}:${info.isPinned ? 1 : 0}:${info.subtext}`);
                 }
+                sigParts.push(`T|${unfiledIds.length}|${shownUnfiledIds.length}`);
                 const nextSig = sigParts.join(";");
 
                 if (nextSig === lastRenderSig && rootContainer.children.length > 0) {
-                    // Fast path: only sync selection highlight without rebuilding DOM / reloading images
-                    rootContainer.querySelectorAll(".bdf-dm-item").forEach(el => {
-                        const id = el.getAttribute("data-channel-id");
-                        el.classList.toggle("bdf-selected", !!activeChId && id === String(activeChId));
-                    });
+                    syncSelectionOnly(activeChId);
                     return;
                 }
                 lastRenderSig = nextSig;
@@ -1526,10 +1654,10 @@
 
                 const frag = document.createDocumentFragment();
 
-                for (let vIdx = 0; vIdx < visibleFolders.length; vIdx++) {
-                    const folder = visibleFolders[vIdx];
+                for (let vIdx = 0; vIdx < folderMeta.length; vIdx++) {
+                    const { folder, hasUnread } = folderMeta[vIdx];
                     const isFirst = vIdx === 0;
-                    const isLast = vIdx === visibleFolders.length - 1;
+                    const isLast = vIdx === folderMeta.length - 1;
 
                     const block = document.createElement("div");
                     block.className = "bdf-folder-block";
@@ -1539,24 +1667,6 @@
                     const header = document.createElement("div");
                     header.className = "bdf-folder-header" + (folder.collapsed ? " bdf-collapsed" : "");
                     header.setAttribute("data-folder-id", folder.id);
-
-                    const itemsContainer = document.createElement("div");
-                    itemsContainer.className = "bdf-folder-items";
-
-                    let hasUnread = false;
-                    for (const chId of folder.channelIds) {
-                        const rendered = createDMItemEl(chId, ul, folder, activeChId);
-                        if (rendered.isUnread) {
-                            hasUnread = true;
-                        } else {
-                            const nativeA = ul.querySelector(`a[href*="/channels/@me/${chId}"]`);
-                            const nativeLi = nativeA && (nativeA.closest("li") || nativeA.parentElement);
-                            if (nativeLi && nativeLi.querySelector('[class*="badge_"], [class*="numberBadge_"], [class*="unread_"]')) {
-                                hasUnread = true;
-                            }
-                        }
-                        itemsContainer.appendChild(rendered.el);
-                    }
 
                     header.innerHTML = `
                         <div class="bdf-left">
@@ -1620,16 +1730,29 @@
                     }
 
                     block.appendChild(header);
-                    block.appendChild(itemsContainer);
+
+                    // Only build member DOM nodes when folder is expanded
+                    if (!folder.collapsed) {
+                        const itemsContainer = document.createElement("div");
+                        itemsContainer.className = "bdf-folder-items";
+                        for (const chId of folder.channelIds) {
+                            itemsContainer.appendChild(createDMItemEl(chId, ul, folder, activeChId).el);
+                        }
+                        block.appendChild(itemsContainer);
+                    }
+
                     frag.appendChild(block);
                 }
 
-                // Render ALL unfiled DMs below folders so no profiles are lost behind Discord's virtualizer
+                // Render windowed batch of unfiled DMs below folders (more append smoothly on scroll)
                 const unfiledContainer = document.createElement("div");
                 unfiledContainer.id = "bdf-unfiled-section";
                 unfiledContainer.className = "bdf-unfiled-list";
-                for (const chId of unfiledIds) {
+                for (const chId of shownUnfiledIds) {
                     unfiledContainer.appendChild(createDMItemEl(chId, ul, null, activeChId).el);
+                }
+                if (shownUnfiledIds.length < unfiledIds.length) {
+                    unfiledContainer.appendChild(makeLoadMoreBtn(unfiledIds.length - shownUnfiledIds.length));
                 }
                 frag.appendChild(unfiledContainer);
 
@@ -1639,9 +1762,22 @@
             }
         }
 
-        function scheduleReconcile() {
+        function scheduleReconcile(delay = 140) {
+            if (!running) return;
             clearTimeout(reconcileTimer);
-            reconcileTimer = setTimeout(() => reconcileFolders(), 120);
+            reconcileTimer = setTimeout(() => {
+                if (!running || !getDMListUl()) return;
+                reconcileFolders();
+            }, delay);
+        }
+
+        function scheduleSlowReconcile() {
+            if (!running || slowReconcileTimer || !getDMListUl()) return;
+            slowReconcileTimer = setTimeout(() => {
+                slowReconcileTimer = null;
+                if (!running || !getDMListUl()) return;
+                reconcileFolders();
+            }, 900);
         }
 
         // ---------- Drag & Drop Interaction Engine ----------
@@ -2003,10 +2139,12 @@
             if (ul && ul !== observedUl) {
                 observedUl = ul;
                 lastTopHeight = 0;
+                lastUlChildCount = 0;
+                unfiledLimit = 50;
                 lastRenderSig = "";
                 if (mutationObserver) mutationObserver.disconnect();
                 mutationObserver = new MutationObserver(() => {
-                    scheduleReconcile();
+                    scheduleReconcile(160);
                 });
                 mutationObserver.observe(ul, { childList: true });
                 reconcileFolders();
@@ -2017,8 +2155,8 @@
         if (api.dom && api.dom.observe) {
             api.dom.observe(() => {
                 if (!running) return;
-                if (ensureObserved()) scheduleReconcile();
-            }, { throttle: 250 });
+                ensureObserved();
+            }, { throttle: 400 });
         }
         ensureObserved();
 
@@ -2036,7 +2174,7 @@
                     }
                 }
             }
-        }, 1000);
+        }, 2500);
 
         // ---------- Shift + Right-click: quick "Add to folder" menu (no dragging) ----------
         // Discord's normal right-click menu is left untouched; hold the chosen key to open this instead.
@@ -2126,6 +2264,7 @@
             running = false;
             clearInterval(pollInterval);
             clearTimeout(reconcileTimer);
+            clearTimeout(slowReconcileTimer);
             if (mutationObserver) mutationObserver.disconnect();
             document.removeEventListener("dragstart", onDragStart, true);
             document.removeEventListener("mousedown", onDragMouseDown, true);

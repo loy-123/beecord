@@ -628,18 +628,20 @@ let refreshSpotify = null;
         }
         let placedAs = "";
         function mount() {
+            if (placedAs === "bar" && card.isConnected && card.parentElement && card.parentElement.firstElementChild === card) return;
             const bar = findBar();
+            let moved = false;
             if (bar) {
                 card.classList.remove("bsp-float");
-                if (card.parentElement !== bar || bar.firstElementChild !== card) bar.prepend(card);
-                if (placedAs !== "bar") { placedAs = "bar"; api.log("card placed above the user bar"); }
+                if (card.parentElement !== bar || bar.firstElementChild !== card) { bar.prepend(card); moved = true; }
+                if (placedAs !== "bar") { placedAs = "bar"; api.log("card placed above the user bar"); moved = true; }
             } else if (card.parentElement !== document.body) {
                 // e.g. while Discord's settings are open (no user bar on screen)
                 card.classList.add("bsp-float");
                 document.body.append(card);
-                if (placedAs !== "float") { placedAs = "float"; api.log("user bar not on screen, using a floating card"); }
+                if (placedAs !== "float") { placedAs = "float"; api.log("user bar not on screen, using a floating card"); moved = true; }
             }
-            if (card.style.display !== "none") fitTitle();
+            if (moved && card.style.display !== "none") fitTitle();
         }
         // shared core watcher (one observer for all plugins), at most every 400 ms
         api.dom.observe(() => { try { mount(); } catch (e) { api.log("placement error: " + (e && e.message || e)); } }, { throttle: 400 });

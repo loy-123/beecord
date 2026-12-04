@@ -163,7 +163,7 @@
             if (timer || stopped) return;
             timer = setTimeout(() => { timer = null; try { scan(); } catch (e) { api.log("scan error: " + (e && e.message || e)); } }, 150);
         }
-        api.dom.observe(schedule, { throttle: 250 });   // shared core watcher (one observer for all plugins)
+        api.dom.observe(schedule, { throttle: 500 });   // shared core watcher (one observer for all plugins)
         api.on(window, "blx-beebadge", schedule);   // fired by the settings switch
 
         const report = () => api.log("self-check: own user id " + (me ? "known" : "NOT known (the bee cannot tell which profile is yours)") +

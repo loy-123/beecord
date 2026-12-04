@@ -375,6 +375,9 @@ let ctl = null; // lets the settings tab talk to the running plugin
 
         let placed = false;
         function ensureButtons() {
+            if (btn && btn.isConnected && btn.parentElement && btn.nextElementSibling) {
+                return;
+            }
             const row = findButtonsRow();
             if (!row) return;
 

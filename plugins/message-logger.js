@@ -872,19 +872,11 @@ let blxMsgLogNote = ""; // extra info shown in the settings while it runs
                 try { sync(); } catch (e) { api.log("sync error: " + (e && e.message || e)); }
             }, ms || 150);
         }
-        const own = n => n.nodeType === 1 && n.classList && n.classList.contains("blx-del");
-        const mo = new MutationObserver(muts => {
+        api.dom.observe(() => {
             if (document.hidden) return;
-            if (muts.every(m => {
-                if (m.target && m.target.closest && m.target.closest("#blxstncord-panel")) return true;
-                const nodes = [...m.addedNodes, ...m.removedNodes];
-                return nodes.length && nodes.every(own);
-            })) return;
-            if (!stats.storeListener) scheduleWatch();
-            if (!log.length) return;
-            schedule(200);
-        });
-        mo.observe(document.documentElement, { childList: true, subtree: true });
+            if (!stats.storeListener) scheduleWatch(350);
+            if (log.length) schedule(250);
+        }, { throttle: 350 });
         api.on(window, "popstate", () => schedule(200));
         const poll = setInterval(() => { if (!document.hidden && log.length) schedule(0); }, 4000);
 
@@ -982,7 +974,6 @@ let blxMsgLogNote = ""; // extra info shown in the settings while it runs
         });
 
         api.cleanup(() => {
-            mo.disconnect();
             clearInterval(poll);
             clearTimeout(timer);
             timer = 0;

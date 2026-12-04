@@ -661,13 +661,18 @@ let blxDevScan = null;
             // 2. Avatars WITHOUT any status dot (offline members in member list, DM list)
             if (getS("noDot", true)) {
                 const seenFo = new Set();
-                for (const ctx of document.querySelectorAll(LIST_CTX)) {
-                    if (ctx.closest(NOT_CTX)) continue;
-                    for (const fo of ctx.querySelectorAll("foreignObject")) {
+                for (const container of document.querySelectorAll(LIST_CTX)) {
+                    if (container.closest(NOT_CTX)) continue;
+                    for (const fo of container.querySelectorAll("foreignObject")) {
                         if (seenFo.has(fo)) continue;
                         seenFo.add(fo);
                         const svg = fo.ownerSVGElement;
-                        if (!svg || svg.querySelector("foreignObject") !== fo || svg.querySelector(STATUS_SEL)) continue;
+                        if (!svg || svg.querySelector("foreignObject") !== fo) continue;
+                        let hasRect = false;
+                        for (const ch of svg.children) {
+                            if (ch.tagName === "rect") { hasRect = true; break; }
+                        }
+                        if (hasRect || svg.querySelector(STATUS_SEL)) continue;
                         const id = idOf(svg, svg);
                         if (!id) continue;
                         const inf = info(id);
@@ -689,25 +694,27 @@ let blxDevScan = null;
 
         let timer = null;
         function schedule() {
-            if (timer || stopped) return;
+            if (timer || stopped || document.hidden) return;
             timer = setTimeout(() => {
                 timer = null;
                 try { scan(); } catch (e) { api.log("scan error: " + (e && e.message || e)); }
-            }, 120);
+            }, 220);
         }
         blxDevScan = schedule;
 
-        api.dom.observe(schedule, { throttle: 250 });   // shared core watcher
+        api.dom.observe(schedule, { throttle: 450 });   // shared core watcher
 
+        let sweepTick = 0;
         const iv = setInterval(() => {
-            if (document.hidden) return;
+            if (stopped || document.hidden) return;
             const old = Date.now() - REVEAL_MS * 2;
             for (const [id, ts] of activity) if (ts < old) activity.delete(id);
             if (popped.size > 3000) popped.clear();
-            sweep();
+            // Full PresenceStore guild sweep only once per minute (Gateway pushes live changes in between)
+            if (sweepTick++ % 6 === 0) sweep();
             flush();
             schedule();
-        }, 4000);
+        }, 10000);
 
         const tries = [0, 2000, 6000, 15000, 35000].map(ms => setTimeout(() => { findStore(); schedule(); }, ms));
 
