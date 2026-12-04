@@ -14,21 +14,29 @@
         document.body.append(el);
         api.cleanup(() => el.remove());
 
+        let lastN = -1, lastBg = "";
         const update = () => {
-            const box = (document.activeElement && document.activeElement.matches && document.activeElement.matches('[role="textbox"]') ? document.activeElement : null) ||
-                document.querySelector('[role="textbox"][data-slate-editor="true"]') ||
-                document.querySelector('[role="textbox"]');
-            const text = box ? (box.innerText || "").replace(/[\uFEFF\u200B]/g, "").replace(/\n$/, "") : "";
+            if (document.hidden) return;
+            const act = document.activeElement;
+            const isBox = act && act.matches && act.matches('[role="textbox"]');
+            if (!isBox && lastN === 0) return;
+            const box = isBox ? act
+                : (document.querySelector('[role="textbox"][data-slate-editor="true"]') || document.querySelector('[role="textbox"]'));
+            const text = box ? (box.textContent || "").replace(/[\uFEFF\u200B\n]/g, "") : "";
             const n = text.length;
             const limit = api.settings.get("limit", 2000);
-            if (!n) { el.style.display = "none"; return; }
-            el.style.display = "block";
-            el.textContent = n + " / " + limit;
-            el.style.background = n > limit ? "#da373c" : "rgba(0,0,0,.65)";
+            const bg = n > limit ? "#da373c" : "rgba(0,0,0,.65)";
+            if (!n) {
+                if (lastN !== 0) { lastN = 0; el.style.display = "none"; }
+                return;
+            }
+            if (lastN <= 0) el.style.display = "block";
+            if (n !== lastN) { lastN = n; el.textContent = n + " / " + limit; }
+            if (bg !== lastBg) { lastBg = bg; el.style.background = bg; }
         };
         api.on(document, "input", update, true);
-        api.on(document, "keyup", update, true);
-        const t = setInterval(update, 500);
+        api.on(document, "focusin", update, true);
+        const t = setInterval(update, 1200);
         api.cleanup(() => clearInterval(t));
     },
 

@@ -692,7 +692,7 @@
         const w = { fn, throttle, last: 0, pending: false, owner: owner || "?", errors: 0, cost: 0, runs: 0 };
         domWatchers.add(w);
         if (!domMO && document.documentElement) {
-            domMO = new MutationObserver(() => { if (domQueued) return; domQueued = true; requestAnimationFrame(domFlush); });
+            domMO = new MutationObserver(() => { if (domQueued || document.hidden || !domWatchers.size) return; domQueued = true; requestAnimationFrame(domFlush); });
             domMO.observe(document.documentElement, { childList: true, subtree: true });
         }
         if (opts && opts.interval) w.timer = setInterval(() => runWatcher(w), Math.max(250, opts.interval));
@@ -1627,21 +1627,43 @@
         const alphaMin = o.alphaMin != null ? o.alphaMin : 0.14;
         const alphaSpan = o.alphaSpan != null ? o.alphaSpan : 0.30;
         const pauseWhenPanel = !!o.pauseWhenPanel;
-        const flakes = Array.from({ length: o.count || 42 }, (_, i) => ({
-            x: Math.random(),
-            y: Math.random(),
-            r: i % 6 === 0 ? (2.5 + Math.random() * 1.3) : (1.0 + Math.random() * 1.6),
-            vy: (o.speedMin || 14) + Math.random() * (o.speedSpan || 20),
-            sway: 0.5 + Math.random() * 1.1,
-            drift: 8 + Math.random() * 14,
-            ph: Math.random() * 6.283,
-            rot: Math.random() * 6.283,
-            vr: (Math.random() - 0.5) * 0.6,
-            a: alphaMin + Math.random() * alphaSpan,
-            crystal: i % 6 === 0
-        }));
-        let last = performance.now(), raf = 0, stopped = false, resizeTimer = 0;
-        const ctx = canvas.getContext("2d");
+        const buckets = [[], [], []];
+        const crystals = [];
+        const flakes = Array.from({ length: o.count || 42 }, (_, i) => {
+            const bIdx = i % 3;
+            const a = alphaMin + (bIdx / 2) * alphaSpan;
+            const f = {
+                x: Math.random(),
+                y: Math.random(),
+                r: i % 6 === 0 ? (2.5 + Math.random() * 1.3) : (1.0 + Math.random() * 1.6),
+                vy: (o.speedMin || 14) + Math.random() * (o.speedSpan || 20),
+                sway: 0.5 + Math.random() * 1.1,
+                drift: 8 + Math.random() * 14,
+                ph: Math.random() * 6.283,
+                rot: Math.random() * 6.283,
+                vr: (Math.random() - 0.5) * 0.6,
+                a,
+                crystal: i % 6 === 0
+            };
+            if (f.crystal) crystals.push(f); else buckets[bIdx].push(f);
+            return f;
+        });
+        const bucketColors = buckets.map((_, idx) => "rgba(235,245,255," + (alphaMin + (idx / 2) * alphaSpan).toFixed(2) + ")");
+        let last = performance.now(), raf = 0, sleepTimer = 0, stopped = false, resizeTimer = 0;
+        let cw = 0, ch = 0, cdpr = 1, ro = null;
+        const ctx = canvas.getContext("2d", { alpha: true });
+        const syncBounds = () => {
+            if (stopped || !canvas.isConnected) return;
+            cdpr = Math.min(maxDpr, window.devicePixelRatio || 1);
+            const nw = o.fullViewport ? window.innerWidth : canvas.clientWidth;
+            const nh = o.fullViewport ? window.innerHeight : canvas.clientHeight;
+            if (!nw || !nh) return;
+            if (nw !== cw || nh !== ch || canvas.width !== Math.round(nw * cdpr) || canvas.height !== Math.round(nh * cdpr)) {
+                cw = nw; ch = nh;
+                canvas.width = Math.round(cw * cdpr);
+                canvas.height = Math.round(ch * cdpr);
+            }
+        };
         const drawCrystal = (x, y, r, rot, alpha) => {
             ctx.save();
             ctx.translate(x, y);
@@ -1659,60 +1681,86 @@
         };
         const renderStatic = () => {
             if (stopped || !canvas.isConnected) return;
-            const dpr = Math.min(maxDpr, window.devicePixelRatio || 1), w = canvas.clientWidth, hgt = canvas.clientHeight;
-            if (!w || !hgt) return;
-            canvas.width = Math.round(w * dpr); canvas.height = Math.round(hgt * dpr);
-            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            ctx.clearRect(0, 0, w, hgt);
-            for (const f of flakes) {
-                const px = f.x * w, py = f.y * hgt;
-                if (f.crystal) drawCrystal(px, py, f.r, f.rot, f.a * 0.9);
-                else { ctx.fillStyle = "rgba(235,245,255," + f.a + ")"; ctx.beginPath(); ctx.arc(px, py, f.r, 0, 6.283); ctx.fill(); }
+            syncBounds();
+            if (!cw || !ch) return;
+            ctx.setTransform(cdpr, 0, 0, cdpr, 0, 0);
+            ctx.clearRect(0, 0, cw, ch);
+            for (let b = 0; b < buckets.length; b++) {
+                const list = buckets[b];
+                if (!list.length) continue;
+                ctx.fillStyle = bucketColors[b];
+                ctx.beginPath();
+                for (const f of list) {
+                    const px = f.x * cw, py = f.y * ch;
+                    ctx.moveTo(px + f.r, py);
+                    ctx.arc(px, py, f.r, 0, 6.283);
+                }
+                ctx.fill();
             }
+            for (const f of crystals) drawCrystal(f.x * cw, f.y * ch, f.r, f.rot, f.a * 0.9);
         };
         const onResize = () => {
             clearTimeout(resizeTimer);
-            resizeTimer = setTimeout(renderStatic, 150);
+            resizeTimer = setTimeout(motionOK() ? syncBounds : renderStatic, 150);
         };
+        try {
+            if (!o.fullViewport && typeof ResizeObserver === "function") {
+                ro = new ResizeObserver(onResize);
+                ro.observe(canvas);
+            }
+        } catch { }
+        window.addEventListener("resize", onResize, { passive: true });
         canvas.__stopSnow = () => {
             stopped = true;
             if (raf) { cancelAnimationFrame(raf); raf = 0; }
+            if (sleepTimer) { clearTimeout(sleepTimer); sleepTimer = 0; }
             clearTimeout(resizeTimer);
             window.removeEventListener("resize", onResize);
+            if (ro) { try { ro.disconnect(); } catch { } ro = null; }
         };
         const frame = now => {
+            raf = 0;
             if (stopped || !canvas.isConnected) { canvas.__stopSnow(); return; }
-            if (document.hidden || (pauseWhenPanel && panel && panel.isConnected) || now - last < 33) {
-                if (document.hidden || (pauseWhenPanel && panel && panel.isConnected)) last = now;
-                raf = requestAnimationFrame(frame);
+            if (document.hidden || (pauseWhenPanel && panel && panel.isConnected)) {
+                last = now;
+                sleepTimer = setTimeout(() => { sleepTimer = 0; if (!stopped && canvas.isConnected) { last = performance.now(); raf = requestAnimationFrame(frame); } }, 250);
                 return;
             }
+            if (now - last < 33) { raf = requestAnimationFrame(frame); return; }
             const dt = Math.min(0.06, (now - last) / 1000); last = now;
-            const dpr = Math.min(maxDpr, window.devicePixelRatio || 1), w = canvas.clientWidth, hgt = canvas.clientHeight;
-            if (w && hgt) {
-                if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(hgt * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(hgt * dpr); }
-                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-                ctx.clearRect(0, 0, w, hgt);
+            if (!cw || !ch) syncBounds();
+            if (cw && ch) {
+                ctx.setTransform(cdpr, 0, 0, cdpr, 0, 0);
+                ctx.clearRect(0, 0, cw, ch);
                 const t = now / 1000;
-                for (const f of flakes) {
-                    f.y += (f.vy * dt) / Math.max(1, hgt);
+                const invH = 1 / Math.max(1, ch);
+                for (let b = 0; b < buckets.length; b++) {
+                    const list = buckets[b];
+                    if (!list.length) continue;
+                    ctx.fillStyle = bucketColors[b];
+                    ctx.beginPath();
+                    for (const f of list) {
+                        f.y += f.vy * dt * invH;
+                        if (f.y > 1.03) { f.y = -0.03; f.x = Math.random(); }
+                        const px = (f.x * cw) + Math.sin(t * f.sway + f.ph) * f.drift;
+                        const py = f.y * ch;
+                        ctx.moveTo(px + f.r, py);
+                        ctx.arc(px, py, f.r, 0, 6.283);
+                    }
+                    ctx.fill();
+                }
+                for (const f of crystals) {
+                    f.y += f.vy * dt * invH;
                     f.rot += f.vr * dt;
                     if (f.y > 1.03) { f.y = -0.03; f.x = Math.random(); }
-                    const px = (f.x * w) + Math.sin(t * f.sway + f.ph) * f.drift;
-                    const py = f.y * hgt;
-                    if (f.crystal) drawCrystal(px, py, f.r, f.rot, f.a);
-                    else {
-                        ctx.fillStyle = "rgba(235,245,255," + f.a + ")";
-                        ctx.beginPath();
-                        ctx.arc(px, py, f.r, 0, 6.283);
-                        ctx.fill();
-                    }
+                    const px = (f.x * cw) + Math.sin(t * f.sway + f.ph) * f.drift;
+                    drawCrystal(px, f.y * ch, f.r, f.rot, f.a);
                 }
             }
             raf = requestAnimationFrame(frame);
         };
-        if (motionOK()) raf = requestAnimationFrame(frame);
-        else { window.addEventListener("resize", onResize); setTimeout(renderStatic, 0); }
+        if (motionOK()) { syncBounds(); raf = requestAnimationFrame(frame); }
+        else setTimeout(renderStatic, 0);
     }
 
     function ensureHomeSantaHat() {
@@ -1753,7 +1801,7 @@
             const c = h("canvas", { id: "bc-global-snow", "aria-hidden": "true" });
             c.dataset.motion = wantMotion;
             document.documentElement.append(c);
-            startSnow(c, { count: 48, maxDpr: 1.25, alphaMin: 0.08, alphaSpan: 0.16, pauseWhenPanel: true });
+            startSnow(c, { count: 36, maxDpr: 1, fullViewport: true, alphaMin: 0.08, alphaSpan: 0.16, pauseWhenPanel: true });
         }
         if (!lightsEl) {
             document.documentElement.append(buildXmasLights({ id: "bc-global-lights", loops: 16, count: 36 }));

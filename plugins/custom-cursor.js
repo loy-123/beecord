@@ -35,48 +35,70 @@
             "@keyframes bc-cur-breathe{0%,100%{transform:scale(1);opacity:.85}50%{transform:scale(1.45);opacity:.4}}");
 
         // ---------- follower engine ----------
-        let follower = null, raf = 0, frameTimer = 0, mx = -300, my = -300, fx = -300, fy = -300, kick = null, placeFn = null, liveResize = null;
+        let follower = null, raf = 0, frameTimer = 0, mx = -300, my = -300, fx = -300, fy = -300;
+        let kick = null, placeFn = null, liveResize = null, isVisible = false;
+        let cachedSmooth = Math.min(0.92, Math.max(0, (Number(api.settings.get("smooth", 0)) || 0) / 100));
+        let cachedSize = Math.min(96, Math.max(14, Number(api.settings.get("size", 28)) || 28));
+        const getSize = () => cachedSize;
         const stopFollower = () => {
             if (follower) { follower.remove(); follower = null; }
             try { document.querySelectorAll("#beecord-cursor").forEach(e => e.remove()); } catch { }
             if (raf) { cancelAnimationFrame(raf); raf = 0; }
             if (frameTimer) { clearTimeout(frameTimer); frameTimer = 0; }
-            kick = null; placeFn = null; liveResize = null;
+            kick = null; placeFn = null; liveResize = null; isVisible = false;
         };
         api.cleanup(stopFollower);
-        api.on(window, "mousemove", e => { mx = e.clientX; my = e.clientY; if (follower) { follower.style.opacity = "1"; if (kick) kick(); } }, true);
-        api.on(document, "mouseleave", () => { if (follower) follower.style.opacity = "0"; }, true);
+        const onPointer = e => {
+            mx = e.clientX; my = e.clientY;
+            if (!follower) return;
+            if (!isVisible) { isVisible = true; follower.style.opacity = "1"; }
+            if (cachedSmooth === 0) {
+                fx = mx; fy = my;
+                if (placeFn) placeFn();
+                return;
+            }
+            if (kick) kick();
+        };
+        // pointerrawupdate delivers uncoalesced high-polling mouse updates (240Hz/1000Hz);
+        // pointermove & mousemove act as clean fallbacks for synthetic/drag events.
+        api.on(window, "pointerrawupdate", onPointer, { capture: true, passive: true });
+        api.on(window, "pointermove", onPointer, { capture: true, passive: true });
+        api.on(window, "mousemove", onPointer, { capture: true, passive: true });
+        api.on(document, "mouseleave", () => { if (follower && isVisible) { isVisible = false; follower.style.opacity = "0"; } }, true);
 
         const mkFollower = () => {
             stopFollower();
             follower = document.createElement("div");
             follower.id = "beecord-cursor";
-            follower.style.cssText = "position:fixed;left:0;top:0;pointer-events:none;z-index:2147483647;opacity:" + (mx >= 0 && my >= 0 ? "1" : "0") + ";will-change:transform";
+            isVisible = mx >= 0 && my >= 0;
+            follower.style.cssText = "position:fixed;left:0;top:0;pointer-events:none;z-index:2147483647;contain:layout style;backface-visibility:hidden;opacity:" + (isVisible ? "1" : "0") + ";will-change:transform";
             document.body.append(follower);
             fx = mx; fy = my;
         };
-        const getSize = () => Math.min(96, Math.max(14, Number(api.settings.get("size", 28)) || 28));
         const runLoop = (hs, centered) => {
+            let lastT = performance.now();
             const place = () => {
                 if (!follower) return;
                 follower.style.transform = centered
-                    ? "translate(" + fx + "px," + fy + "px) translate(-50%,-50%)"
-                    : "translate(" + Math.round(fx - hs.x) + "px," + Math.round(fy - hs.y) + "px)";
+                    ? "translate3d(" + fx.toFixed(1) + "px," + fy.toFixed(1) + "px,0) translate(-50%,-50%)"
+                    : "translate3d(" + (fx - hs.x).toFixed(1) + "px," + (fy - hs.y).toFixed(1) + "px,0)";
             };
             placeFn = place;
-            const loop = () => {
+            const loop = now => {
                 if (!follower) { raf = 0; return; }
-                const s = Math.min(0.92, Math.max(0, (Number(api.settings.get("smooth", 0)) || 0) / 100));
-                const k = s ? 1 - s : 1;
-                fx += (mx - fx) * k; fy += (my - fy) * k;
+                const s = cachedSmooth;
+                if (!s) { fx = mx; fy = my; place(); raf = 0; return; }
+                const dt = Math.min(0.05, Math.max(0.001, (now - lastT) / 1000));
+                lastT = now;
+                const alpha = 1 - Math.pow(s, dt * 60);
+                fx += (mx - fx) * alpha; fy += (my - fy) * alpha;
                 place();
-                // Stop once we've caught up to the pointer; mousemove re-kicks the loop. This keeps the
-                // follower buttery at the display's refresh rate while moving, and uses 0 frames while idle.
                 if (Math.abs(mx - fx) < 0.25 && Math.abs(my - fy) < 0.25) { fx = mx; fy = my; place(); raf = 0; return; }
                 raf = requestAnimationFrame(loop);
             };
-            kick = () => { if (!raf && follower) raf = requestAnimationFrame(loop); };
-            kick();
+            kick = () => { if (!raf && follower) { lastT = performance.now(); raf = requestAnimationFrame(loop); } };
+            if (isVisible) place();
+            if (cachedSmooth > 0) kick();
         };
         const startHtml = (html, hx, hy, centered) => {
             mkFollower();
@@ -86,7 +108,7 @@
             const apply = () => {
                 const sc = getSize() / 24;
                 wrap.style.transform = Math.abs(sc - 1) > 0.01 ? "scale(" + sc.toFixed(3) + ")" : "";
-                hs.x = Math.round(hx * sc); hs.y = Math.round(hy * sc);
+                hs.x = hx * sc; hs.y = hy * sc;
                 if (placeFn) placeFn();
             };
             wrap.innerHTML = html;
@@ -98,47 +120,92 @@
         const startFrames = (frames, durations, hx, hy) => {
             mkFollower();
             const hs = { x: hx, y: hy };
-            const img = document.createElement("img");
-            const sz0 = getSize();
-            img.style.cssText = "display:block;image-rendering:auto;object-fit:contain;max-width:" + sz0 + "px;max-height:" + sz0 + "px;visibility:hidden";
-            let lastW = 0, lastH = 0, lastTarget = 0;
-            const applyScale = force => {
-                const nw = img.naturalWidth || 0, nh = img.naturalHeight || 0;
-                if (!nw || !nh) return;
-                const targetSize = getSize();
-                if (!force && nw === lastW && nh === lastH && targetSize === lastTarget) return;
-                lastW = nw; lastH = nh; lastTarget = targetSize;
-                const scale = targetSize / Math.max(1, nw, nh);
-                img.style.maxWidth = targetSize + "px";
-                img.style.maxHeight = targetSize + "px";
-                img.style.width = Math.max(8, Math.round(nw * scale)) + "px";
-                img.style.height = Math.max(8, Math.round(nh * scale)) + "px";
-                img.style.visibility = "visible";
-                hs.x = Math.round(hx * scale);
-                hs.y = Math.round(hy * scale);
-                if (placeFn) placeFn();
-            };
-            img.addEventListener("load", () => applyScale(false));
-            follower.append(img);
-            runLoop(hs, false);
-            liveResize = () => applyScale(true);
             if (frames.length === 1) {
+                const img = document.createElement("img");
+                const sz0 = getSize();
+                img.style.cssText = "display:block;image-rendering:auto;object-fit:contain;max-width:" + sz0 + "px;max-height:" + sz0 + "px;visibility:hidden";
+                let lastW = 0, lastH = 0, lastTarget = 0;
+                const applyScale = force => {
+                    const nw = img.naturalWidth || 0, nh = img.naturalHeight || 0;
+                    if (!nw || !nh) return;
+                    const targetSize = getSize();
+                    if (!force && nw === lastW && nh === lastH && targetSize === lastTarget) return;
+                    lastW = nw; lastH = nh; lastTarget = targetSize;
+                    const scale = targetSize / Math.max(1, nw, nh);
+                    img.style.maxWidth = targetSize + "px";
+                    img.style.maxHeight = targetSize + "px";
+                    img.style.width = Math.max(8, Math.round(nw * scale)) + "px";
+                    img.style.height = Math.max(8, Math.round(nh * scale)) + "px";
+                    img.style.visibility = "visible";
+                    hs.x = hx * scale;
+                    hs.y = hy * scale;
+                    if (placeFn) placeFn();
+                };
+                img.addEventListener("load", () => applyScale(false));
+                follower.append(img);
+                runLoop(hs, false);
+                liveResize = () => applyScale(true);
                 img.src = frames[0];
                 if (img.complete && img.naturalWidth) applyScale(false);
                 return;
             }
-            // Pre-decode animation frames once so cycling never flickers
-            for (const src of frames) { const p = new Image(); p.src = src; }
-            let i = 0;
-            const tick = () => {
-                if (!follower) return;
-                img.src = frames[i % frames.length];
-                if (img.complete && img.naturalWidth) applyScale(false);
-                const d = durations[i % durations.length] || 100;
-                i++;
-                frameTimer = setTimeout(tick, Math.max(20, d));
+            // Multi-frame .ani: decode all frames once into memory and blit via a single GPU-friendly canvas
+            // (zero data-URI re-decoding or DOM image swap stutter while moving at 240Hz)
+            const canvas = document.createElement("canvas");
+            const sz0 = getSize();
+            canvas.style.cssText = "display:block;width:" + sz0 + "px;height:" + sz0 + "px;visibility:hidden";
+            const ctx = canvas.getContext("2d", { alpha: true });
+            follower.append(canvas);
+            runLoop(hs, false);
+
+            const decoded = new Array(frames.length).fill(null);
+            let curIdx = 0, baseW = 0, baseH = 0, curDw = 0, curDh = 0;
+            const dpr = Math.min(2, window.devicePixelRatio || 1);
+            const drawFrame = idx => {
+                const im = decoded[idx];
+                if (!im || !follower || !ctx) return;
+                const nw = im.naturalWidth || baseW || 32, nh = im.naturalHeight || baseH || 32;
+                const targetSize = getSize();
+                const scale = targetSize / Math.max(1, nw, nh);
+                const dw = Math.max(8, Math.round(nw * scale)), dh = Math.max(8, Math.round(nh * scale));
+                if (dw !== curDw || dh !== curDh) {
+                    curDw = dw; curDh = dh;
+                    canvas.width = Math.max(1, Math.round(dw * dpr));
+                    canvas.height = Math.max(1, Math.round(dh * dpr));
+                    canvas.style.width = dw + "px";
+                    canvas.style.height = dh + "px";
+                    canvas.style.visibility = "visible";
+                    hs.x = hx * scale;
+                    hs.y = hy * scale;
+                    if (placeFn) placeFn();
+                }
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                ctx.clearRect(0, 0, dw, dh);
+                ctx.drawImage(im, 0, 0, dw, dh);
             };
-            tick();
+            liveResize = () => { curDw = 0; curDh = 0; drawFrame(curIdx); };
+            Promise.all(frames.map((src, idx) => new Promise(res => {
+                const im = new Image();
+                im.onload = () => {
+                    decoded[idx] = im;
+                    if (!baseW) { baseW = im.naturalWidth || 32; baseH = im.naturalHeight || 32; }
+                    res();
+                };
+                im.onerror = () => res();
+                im.src = src;
+            }))).then(() => {
+                if (!follower) return;
+                let i = 0;
+                const tick = () => {
+                    if (!follower) return;
+                    curIdx = i % frames.length;
+                    drawFrame(curIdx);
+                    const d = durations[curIdx] || 100;
+                    i++;
+                    frameTimer = setTimeout(tick, Math.max(20, d));
+                };
+                tick();
+            });
         };
 
         const staticValue = mode => {
@@ -184,7 +251,8 @@
         };
         refresh();
         this.__refresh = refresh;
-        this.__setSize = () => { if (liveResize) liveResize(); else refresh(); };
+        this.__setSize = val => { cachedSize = Math.min(96, Math.max(14, Number(val) || 28)); if (liveResize) liveResize(); else refresh(); };
+        this.__setSmooth = val => { cachedSmooth = Math.min(0.92, Math.max(0, (Number(val) || 0) / 100)); };
 
         // ---------- .ani / .cur / .ico importer ----------
         // Decode one embedded icon/cursor to a PNG data-URI by letting the browser's image decoder handle it.
@@ -270,15 +338,21 @@
         const sizeLabel = h("span", null, sizeVal + "px");
         sizeSlider.addEventListener("input", () => {
             sizeLabel.textContent = sizeSlider.value + "px";
-            api.settings.set("size", Number(sizeSlider.value));
-            if (this.__setSize) this.__setSize(); else re();
+            const v = Number(sizeSlider.value);
+            api.settings.set("size", v);
+            if (this.__setSize) this.__setSize(v); else re();
         });
 
         const slider = h("input", { type: "range", min: "0", max: "90", step: "5" });
         slider.value = String(api.settings.get("smooth", 0));
         slider.style.cssText = "width:150px;accent-color:#9dbfea";
         const sLabel = h("span", null, api.settings.get("smooth", 0) + "%");
-        slider.addEventListener("input", () => { sLabel.textContent = slider.value + "%"; api.settings.set("smooth", Number(slider.value)); });
+        slider.addEventListener("input", () => {
+            sLabel.textContent = slider.value + "%";
+            const v = Number(slider.value);
+            api.settings.set("smooth", v);
+            if (this.__setSmooth) this.__setSmooth(v);
+        });
 
         const status = api.ui.note(api.settings.get("fileName", "") ? "Loaded file: " + api.settings.get("fileName", "") : "No file loaded.");
         const importBtn = h("button", { type: "button", class: "fc-btn", style: "height:30px" }, "Import .ani / .cur file…");
