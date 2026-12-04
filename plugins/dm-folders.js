@@ -20,9 +20,14 @@
         let running = true;
         let reconcileTimer = null;
         let mutationObserver = null;
+        let observedUl = null;
+        let lastTopHeight = 0;
+        let lastRenderSig = "";
         let justDragged = false;
         let cachedChannels = {};
+        let cachedFiberOrder = [];
         let cachedStatus = {}; // channelId -> { status, activities, isMobile }
+        const storeCleanups = [];
 
         // ---------- Preset Color Palette ----------
         const PRESET_COLORS = [
@@ -190,6 +195,14 @@
             close: `
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
                     <path d="M18.4 4L12 10.4L5.6 4L4 5.6L10.4 12L4 18.4L5.6 20L12 13.6L18.4 20L20 18.4L13.6 12L20 5.6L18.4 4Z"/>
+                </svg>`,
+            pin: `
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor">
+                    <path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z"/>
+                </svg>`,
+            mobile: `
+                <svg viewBox="0 0 24 24" width="10" height="10" fill="currentColor">
+                    <path d="M15.5 1h-8C6.12 1 5 2.12 5 3.5v17C5 21.88 6.12 23 7.5 23h8c1.38 0 2.5-1.12 2.5-2.5v-17C18 2.12 16.88 1 15.5 1zm-4 21c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm4.5-4H7V4h9v14z"/>
                 </svg>`
         };
 
@@ -453,6 +466,14 @@
             .bdf-status-idle { background: #f0b232; }
             .bdf-status-dnd { background: #f23f43; }
             .bdf-status-offline { background: #80848e; }
+            .bdf-dm-status-dot.bdf-status-mobile {
+                width: 11px;
+                height: 13px;
+                border-radius: 3px;
+                background: var(--background-base-lower, var(--background-secondary, #0c0c0c));
+                color: #23a55a;
+                border-width: 1.5px;
+            }
 
             .bdf-dnd-minus {
                 width: 6px;
@@ -468,12 +489,29 @@
                 transform: translate(-1px, 1px);
             }
 
+            .bdf-dm-main {
+                display: flex;
+                flex-direction: column;
+                justify-content: center;
+                min-width: 0;
+                flex: 1;
+                overflow: hidden;
+            }
             .bdf-dm-text-wrap {
                 display: flex;
                 align-items: center;
                 min-width: 0;
-                flex: 1;
+                width: 100%;
                 overflow: hidden;
+            }
+            .bdf-dm-subtext {
+                font-family: var(--font-primary), "gg sans", "Noto Sans", sans-serif;
+                font-size: 12px;
+                line-height: 15px;
+                color: var(--channels-default, #949ba4);
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
             }
             /* Exact 100% Native Discord Font */
             .bdf-dm-name {
@@ -490,7 +528,8 @@
             .bdf-dm-item:hover .bdf-dm-name {
                 color: var(--interactive-hover, #dbdee1) !important;
             }
-            .bdf-dm-item.bdf-selected .bdf-dm-name {
+            .bdf-dm-item.bdf-selected .bdf-dm-name,
+            .bdf-dm-item.bdf-unread .bdf-dm-name {
                 color: var(--interactive-active, #ffffff) !important;
                 font-weight: 600 !important;
             }
@@ -507,6 +546,33 @@
                 font-weight: 700;
                 font-family: var(--font-primary), "gg sans", sans-serif;
                 letter-spacing: 0.2px;
+                flex-shrink: 0;
+            }
+
+            .bdf-mention-badge {
+                background: #f23f43;
+                color: #ffffff;
+                font-size: 11px;
+                font-weight: 700;
+                min-width: 16px;
+                height: 16px;
+                padding: 0 5px;
+                border-radius: 8px;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                margin-left: 6px;
+                flex-shrink: 0;
+                box-sizing: border-box;
+            }
+
+            .bdf-dm-pin {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                color: var(--channels-default, #949ba4);
+                opacity: 0.72;
+                margin-left: 6px;
                 flex-shrink: 0;
             }
 
@@ -533,14 +599,32 @@
                 color: var(--interactive-active, #ffffff);
                 background: rgba(255, 255, 255, 0.12);
             }
-                border-radius: 4px;
-                background: rgba(255, 255, 255, 0.08);
-                color: #b5bac1;
-                font-size: 10px;
-                font-weight: 700;
-                font-family: var(--font-primary), "gg sans", sans-serif;
-                letter-spacing: 0.2px;
-                flex-shrink: 0;
+
+            /* Unfiled DMs rendered seamlessly below folders */
+            .bdf-unfiled-list {
+                display: flex;
+                flex-direction: column;
+                width: 100%;
+                margin: 2px 0 8px 0;
+                padding: 0;
+                box-sizing: border-box;
+            }
+            .bdf-unfiled-list .bdf-dm-item {
+                margin: 1px 8px;
+            }
+            .bdf-unfiled-list .bdf-dm-item::before {
+                display: none;
+            }
+
+            /* Prevent Discord's virtualizer spacers from leaving giant gaps or jumping when scrolled */
+            ul.bdf-managed-ul {
+                height: auto !important;
+                min-height: var(--bdf-ul-min-h, 0px) !important;
+            }
+            ul.bdf-managed-ul > li:has(a[href*="/channels/@me/"]),
+            ul.bdf-managed-ul > div[style*="height"]:empty,
+            ul.bdf-managed-ul > li[style*="height"]:empty {
+                display: none !important;
             }
 
             /* Drag & Drop Visuals */
@@ -800,31 +884,74 @@
             }
         `);
 
-        // ---------- Dynamic CSS to hide member channels from Discord's unfiled virtual scroller ----------
-        let dynamicHidingStyleEl = null;
-        function updateDynamicHidingStyles() {
-            if (!dynamicHidingStyleEl) {
-                dynamicHidingStyleEl = document.createElement("style");
-                dynamicHidingStyleEl.id = "bdf-dynamic-hiding-styles";
-                (document.head || document.documentElement).appendChild(dynamicHidingStyleEl);
-            }
+        // ---------- Discord Flux Stores + React Fiber Data Layer ----------
+        const stores = {
+            channels: null,
+            privateSort: null,
+            users: null,
+            presence: null,
+            readState: null,
+            relationship: null,
+            selected: null,
+            pinned: null
+        };
+        let navUtils = null;
+        let storesWired = false;
 
-            const allMemberIds = [];
-            (state.folders || []).forEach(f => {
-                (f.channelIds || []).forEach(id => {
-                    if (id) allMemberIds.push(String(id));
+        function wireStore(st) {
+            if (!st || st.__bdf_wired || typeof st.addChangeListener !== "function") return;
+            st.__bdf_wired = true;
+            const onChange = () => scheduleReconcile();
+            try {
+                st.addChangeListener(onChange);
+                storeCleanups.push(() => {
+                    try { st.removeChangeListener(onChange); } catch { }
+                    delete st.__bdf_wired;
                 });
-            });
+            } catch { }
+        }
 
-            if (allMemberIds.length === 0) {
-                dynamicHidingStyleEl.textContent = "";
-                return;
+        function resolveStores() {
+            const getS = (name, props, pred) => {
+                let s = null;
+                try { if (api.stores && api.stores.get) s = api.stores.get(name); } catch { }
+                if (!s && props && api.webpack) {
+                    try { s = api.webpack.findByProps(props, pred); } catch { }
+                }
+                return s || null;
+            };
+
+            if (!stores.channels) stores.channels = getS("ChannelStore", ["getChannel", "getDMFromUserId"]);
+            if (!stores.privateSort) stores.privateSort = getS("PrivateChannelSortStore", ["getPrivateChannelIds"]);
+            if (!stores.users) stores.users = getS("UserStore", ["getCurrentUser", "getUser"]);
+            if (!stores.presence) stores.presence = getS("PresenceStore", ["getStatus", "isMobileOnline"]);
+            if (!stores.readState) stores.readState = getS("ReadStateStore", ["hasUnread", "getMentionCount"]);
+            if (!stores.relationship) stores.relationship = getS("RelationshipStore", ["getNickname", "isFriend"]);
+            if (!stores.selected) stores.selected = getS("SelectedChannelStore", ["getChannelId", "getCurrentlySelectedChannelId"]);
+            if (!stores.pinned) {
+                try { stores.pinned = api.stores && api.stores.get ? api.stores.get("PinnedChannelsStore") : null; } catch { }
+            }
+            if (!navUtils && api.webpack) {
+                try { navUtils = api.webpack.findByProps(["transitionTo", "replaceWith"], "transitionTo") || null; } catch { }
             }
 
-            const selectors = allMemberIds.map(id => `ul[class*="content_"] > li:has(a[href*="/channels/@me/${id}"])`).join(",\n");
-            dynamicHidingStyleEl.textContent = selectors ? `${selectors} {\n    display: none !important;\n}` : "";
+            if (!storesWired && (stores.presence || stores.channels || stores.privateSort)) {
+                storesWired = true;
+                wireStore(stores.channels);
+                wireStore(stores.privateSort);
+                wireStore(stores.users);
+                wireStore(stores.presence);
+                wireStore(stores.readState);
+                wireStore(stores.relationship);
+                wireStore(stores.selected);
+                wireStore(stores.pinned);
+            }
         }
-        updateDynamicHidingStyles();
+        resolveStores();
+
+        function updateDynamicHidingStyles() {
+            // Kept as a no-op hook for saveState() compatibility; .bdf-managed-ul handles hiding Discord's virtualized rows.
+        }
 
         // ---------- Extract Channels & Live Status from React Fiber ----------
         function extractChannelsFromFiber(ul) {
@@ -833,17 +960,22 @@
                 const key = Object.keys(ul).find(k => k.startsWith("__reactFiber$") || k.startsWith("__reactInternalInstance$"));
                 let cur = key ? ul[key] : null;
                 while (cur) {
-                    if (cur.memoizedProps && cur.memoizedProps.channels) {
-                        const chs = cur.memoizedProps.channels;
-                        Object.keys(chs).forEach(id => {
-                            cachedChannels[id] = chs[id];
-                        });
-                        break;
+                    const props = cur.memoizedProps;
+                    if (props) {
+                        if (props.channels && typeof props.channels === "object") {
+                            Object.keys(props.channels).forEach(id => {
+                                cachedChannels[id] = props.channels[id];
+                            });
+                        }
+                        if (Array.isArray(props.privateChannelIds) && props.privateChannelIds.length > 0) {
+                            cachedFiberOrder = props.privateChannelIds.map(String);
+                        }
+                        if (props.channels && Array.isArray(props.privateChannelIds)) break;
                     }
                     cur = cur.return;
                 }
 
-                // Scan live rendered DM items in the DOM to capture real-time online/idle/dnd statuses!
+                // Scan live rendered DM items in the DOM as an extra fallback
                 const renderedLis = ul.querySelectorAll('li:has(a[href*="/channels/@me/"])');
                 for (const li of renderedLis) {
                     const a = li.querySelector('a[href*="/channels/@me/"]');
@@ -866,19 +998,152 @@
             } catch { }
         }
 
+        function getAllDMChannelIds(ul) {
+            resolveStores();
+            const seen = new Set();
+            const out = [];
+            const pushId = (id) => {
+                if (!id) return;
+                const s = String(id);
+                if (!/^\d+$/.test(s) || seen.has(s)) return;
+                seen.add(s);
+                out.push(s);
+            };
+
+            try {
+                if (stores.privateSort && typeof stores.privateSort.getPrivateChannelIds === "function") {
+                    const ids = stores.privateSort.getPrivateChannelIds();
+                    if (Array.isArray(ids)) ids.forEach(pushId);
+                }
+            } catch { }
+
+            try {
+                if (out.length === 0 && stores.channels && typeof stores.channels.getSortedPrivateChannels === "function") {
+                    const chs = stores.channels.getSortedPrivateChannels();
+                    if (Array.isArray(chs)) chs.forEach(c => pushId(c && c.id));
+                }
+            } catch { }
+
+            if (out.length === 0 && cachedFiberOrder.length > 0) {
+                cachedFiberOrder.forEach(pushId);
+            }
+
+            try {
+                if (stores.channels && typeof stores.channels.getMutablePrivateChannels === "function") {
+                    const map = stores.channels.getMutablePrivateChannels() || {};
+                    const extra = Object.values(map).sort((a, b) => {
+                        const la = a && a.lastMessageId ? BigInt(a.lastMessageId) : 0n;
+                        const lb = b && b.lastMessageId ? BigInt(b.lastMessageId) : 0n;
+                        return lb > la ? 1 : (lb < la ? -1 : 0);
+                    });
+                    extra.forEach(c => pushId(c && c.id));
+                }
+            } catch { }
+
+            if (ul) {
+                ul.querySelectorAll('a[href*="/channels/@me/"]').forEach(a => {
+                    pushId(getChannelIdFromHref(a.getAttribute("href")));
+                });
+            }
+
+            if (out.length === 0) {
+                Object.keys(cachedChannels).forEach(pushId);
+            }
+
+            return out;
+        }
+
+        function getDefaultAvatar(uid, user) {
+            try {
+                if (user && user.discriminator && user.discriminator !== "0") {
+                    return `https://cdn.discordapp.com/embed/avatars/${Number(user.discriminator) % 5}.png`;
+                }
+                if (uid && /^\d+$/.test(String(uid))) {
+                    return `https://cdn.discordapp.com/embed/avatars/${Number((BigInt(uid) >> 22n) % 6n)}.png`;
+                }
+            } catch { }
+            return "https://cdn.discordapp.com/embed/avatars/0.png";
+        }
+
+        function formatActivityText(uid) {
+            try {
+                if (!uid || !stores.presence || typeof stores.presence.getActivities !== "function") return "";
+                const acts = stores.presence.getActivities(uid);
+                if (!Array.isArray(acts) || acts.length === 0) return "";
+                const custom = acts.find(a => a && a.type === 4 && (a.state || (a.emoji && a.emoji.name)));
+                if (custom) {
+                    const em = custom.emoji && !custom.emoji.id && custom.emoji.name ? custom.emoji.name + " " : "";
+                    return (em + (custom.state || "")).trim();
+                }
+                const act = acts.find(a => a && a.name);
+                if (act) {
+                    const prefix = act.type === 2 ? "Listening to " : act.type === 3 ? "Watching " : act.type === 1 ? "Streaming " : "Playing ";
+                    return prefix + act.name;
+                }
+            } catch { }
+            return "";
+        }
+
         function getChannelInfo(channelId) {
             channelId = String(channelId);
-            const ch = cachedChannels[channelId];
-            const statusInfo = cachedStatus[channelId] || { status: "offline", isMobile: false };
+            resolveStores();
+
+            let ch = null;
+            try { if (stores.channels && stores.channels.getChannel) ch = stores.channels.getChannel(channelId); } catch { }
+            if (!ch) ch = cachedChannels[channelId];
+
+            const fallbackStatus = cachedStatus[channelId] || { status: "offline", isMobile: false };
+            let unreadCount = 0;
+            let hasUnread = false;
+            let isPinned = false;
+            try {
+                if (stores.readState) {
+                    if (stores.readState.getMentionCount) unreadCount = Number(stores.readState.getMentionCount(channelId)) || 0;
+                    if (stores.readState.hasUnread) hasUnread = !!stores.readState.hasUnread(channelId);
+                }
+                if (stores.pinned && stores.pinned.isPinned) isPinned = !!stores.pinned.isPinned(channelId);
+            } catch { }
 
             if (ch) {
-                const recipient = (ch.rawRecipients && ch.rawRecipients[0]) || {};
-                const name = ch.name || recipient.globalName || recipient.username || "Direct Message";
-                const avatar = recipient.avatar
-                    ? `https://cdn.discordapp.com/avatars/${recipient.id}/${recipient.avatar}.webp?size=64`
-                    : "https://cdn.discordapp.com/embed/avatars/0.png";
-                const clan = recipient.clan || recipient.primary_guild || null;
-                return { id: channelId, name, avatar, status: statusInfo.status, isMobile: statusInfo.isMobile, clan };
+                const rawRecs = Array.isArray(ch.rawRecipients) ? ch.rawRecipients : [];
+                const recIds = Array.isArray(ch.recipients) ? ch.recipients : rawRecs.map(r => r && r.id).filter(Boolean);
+                const isGroup = ch.type === 3 || recIds.length > 1;
+
+                if (isGroup) {
+                    const recUsers = recIds.map(id => {
+                        try { return (stores.users && stores.users.getUser && stores.users.getUser(id)) || rawRecs.find(r => r && String(r.id) === String(id)); } catch { return null; }
+                    }).filter(Boolean);
+                    const name = ch.name || recUsers.map(u => u.globalName || u.username).filter(Boolean).join(", ") || "Group DM";
+                    const avatar = ch.icon
+                        ? `https://cdn.discordapp.com/channel-icons/${ch.id}/${ch.icon}.webp?size=64`
+                        : "https://cdn.discordapp.com/embed/avatars/1.png";
+                    return { id: channelId, name, avatar, status: "none", isMobile: false, clan: null, subtext: recIds.length ? `${recIds.length + 1} Members` : "", unreadCount, hasUnread, isPinned, isGroup: true };
+                }
+
+                const uid = recIds[0] || (rawRecs[0] && rawRecs[0].id);
+                let user = rawRecs[0] || null;
+                try { if (uid && stores.users && stores.users.getUser) user = stores.users.getUser(uid) || user; } catch { }
+
+                let nick = null;
+                try { if (uid && stores.relationship && stores.relationship.getNickname) nick = stores.relationship.getNickname(uid); } catch { }
+
+                const name = ch.name || nick || (user && (user.globalName || user.username)) || "Direct Message";
+                const avatar = (user && user.avatar)
+                    ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.webp?size=64`
+                    : getDefaultAvatar(uid, user);
+                const clan = (user && (user.clan || user.primaryGuild || user.primary_guild)) || null;
+
+                let status = fallbackStatus.status;
+                let isMobile = fallbackStatus.isMobile;
+                try {
+                    if (uid && stores.presence) {
+                        if (stores.presence.getStatus) status = String(stores.presence.getStatus(uid) || "offline").toLowerCase();
+                        if (stores.presence.isMobileOnline) isMobile = !!stores.presence.isMobileOnline(uid);
+                    }
+                } catch { }
+
+                const subtext = formatActivityText(uid);
+                return { id: channelId, name, avatar, status, isMobile, clan, subtext, unreadCount, hasUnread, isPinned, isGroup: false };
             }
 
             // Fallback from DOM if previously rendered
@@ -888,10 +1153,10 @@
                 const img = a.querySelector('img[class*="avatar_"], img');
                 const name = (nameEl ? nameEl.innerText || nameEl.textContent : "").trim() || "Direct Message";
                 const avatar = img ? img.src : "https://cdn.discordapp.com/embed/avatars/0.png";
-                return { id: channelId, name, avatar, status: statusInfo.status, isMobile: statusInfo.isMobile, clan: null };
+                return { id: channelId, name, avatar, status: fallbackStatus.status, isMobile: fallbackStatus.isMobile, clan: null, subtext: "", unreadCount, hasUnread, isPinned, isGroup: false };
             }
 
-            return { id: channelId, name: "Direct Message", avatar: "https://cdn.discordapp.com/embed/avatars/0.png", status: "offline", isMobile: false, clan: null };
+            return { id: channelId, name: "Direct Message", avatar: "https://cdn.discordapp.com/embed/avatars/0.png", status: "offline", isMobile: false, clan: null, subtext: "", unreadCount, hasUnread, isPinned, isGroup: false };
         }
 
         // ---------- Customization Modal Dialog ----------
@@ -1029,57 +1294,224 @@
             return m ? m[1] : null;
         }
 
-        // ---------- Reconcile Folders (Anchored strictly to Direct Messages Header) ----------
+        function esc(s) {
+            return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({
+                "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+            }[c]));
+        }
+
+        function createDMItemEl(chId, ul, folder, activeChId) {
+            const info = getChannelInfo(chId);
+            const itemEl = document.createElement("div");
+            const isSelected = !!activeChId && String(chId) === String(activeChId);
+            const isUnread = !isSelected && (info.hasUnread || info.unreadCount > 0);
+
+            itemEl.className = "bdf-dm-item" +
+                (folder ? "" : " bdf-unfiled") +
+                (isSelected ? " bdf-selected" : "") +
+                (isUnread ? " bdf-unread" : "");
+            itemEl.setAttribute("data-channel-id", chId);
+            if (folder) {
+                itemEl.setAttribute("data-folder-id", folder.id);
+                itemEl.style.setProperty("--bdf-item-color", folder.color);
+                itemEl.style.setProperty("--bdf-item-glow", folder.color + "44");
+            }
+
+            // Status indicator (including mobile phone badge)
+            let statusHtml = "";
+            if (!info.isGroup && info.status !== "none") {
+                const isMobOnline = info.isMobile && info.status === "online";
+                let statusInner = "";
+                let statusCls = "bdf-status-" + (info.status || "offline");
+                if (isMobOnline) {
+                    statusCls = "bdf-status-mobile";
+                    statusInner = ICONS.mobile;
+                } else if (info.status === "dnd") {
+                    statusInner = '<span class="bdf-dnd-minus"></span>';
+                } else if (info.status === "idle") {
+                    statusInner = '<span class="bdf-idle-moon"></span>';
+                }
+                const statusTitle = (info.status || "offline").toUpperCase() + (isMobOnline ? " (MOBILE)" : "");
+                statusHtml = `<span class="bdf-dm-status-dot ${statusCls}" title="${esc(statusTitle)}">${statusInner}</span>`;
+            }
+
+            const clanHtml = (info.clan && info.clan.tag)
+                ? `<span class="bdf-clan-tag">${esc(info.clan.tag)}</span>`
+                : "";
+            const subtextHtml = info.subtext
+                ? `<div class="bdf-dm-subtext" title="${esc(info.subtext)}">${esc(info.subtext)}</div>`
+                : "";
+            const pinHtml = (!folder && info.isPinned)
+                ? `<span class="bdf-dm-pin" title="Pinned">${ICONS.pin}</span>`
+                : "";
+            const mentionHtml = info.unreadCount > 0
+                ? `<span class="bdf-mention-badge">${info.unreadCount > 99 ? "99+" : info.unreadCount}</span>`
+                : "";
+
+            itemEl.innerHTML = `
+                <div class="bdf-dm-avatar-wrap">
+                    <img src="${esc(info.avatar)}" class="bdf-dm-avatar" loading="lazy" onerror="this.src='https://cdn.discordapp.com/embed/avatars/0.png'">
+                    ${statusHtml}
+                </div>
+                <div class="bdf-dm-main">
+                    <div class="bdf-dm-text-wrap">
+                        <span class="bdf-dm-name" title="${esc(info.name)}">${esc(info.name)}</span>
+                        ${clanHtml}
+                    </div>
+                    ${subtextHtml}
+                </div>
+                ${pinHtml}
+                ${mentionHtml}
+            `;
+
+            if (folder) {
+                const removeBtn = document.createElement("button");
+                removeBtn.type = "button";
+                removeBtn.className = "bdf-btn-remove-dm";
+                removeBtn.title = "Remove from folder";
+                removeBtn.setAttribute("aria-label", "Remove from folder");
+                removeBtn.innerHTML = ICONS.close;
+                removeBtn.addEventListener("click", (e) => {
+                    e.stopPropagation();
+                    folder.channelIds = (folder.channelIds || []).filter(id => id !== chId);
+                    saveState();
+                    reconcileFolders();
+                });
+                itemEl.appendChild(removeBtn);
+            }
+
+            itemEl.addEventListener("click", () => {
+                if (justDragged) return;
+                const liveUl = getDMListUl() || ul;
+                const nativeA = liveUl && liveUl.querySelector(`a[href*="/channels/@me/${chId}"]`);
+                if (nativeA) {
+                    nativeA.click();
+                } else if (navUtils && typeof navUtils.transitionTo === "function") {
+                    navUtils.transitionTo(`/channels/@me/${chId}`);
+                } else {
+                    history.pushState(null, "", `/channels/@me/${chId}`);
+                    window.dispatchEvent(new PopStateEvent("popstate"));
+                }
+                setTimeout(() => reconcileFolders(), 80);
+            });
+
+            itemEl.addEventListener("contextmenu", (e) => {
+                const liveUl = getDMListUl() || ul;
+                const nativeA = liveUl && liveUl.querySelector(`a[href*="/channels/@me/${chId}"]`);
+                if (nativeA) {
+                    e.preventDefault();
+                    nativeA.dispatchEvent(new MouseEvent("contextmenu", {
+                        bubbles: true,
+                        cancelable: true,
+                        view: window,
+                        clientX: e.clientX,
+                        clientY: e.clientY
+                    }));
+                }
+            });
+
+            return { el: itemEl, info, isUnread };
+        }
+
+        // ---------- Reconcile Folders + Full Unfiled DM List (Virtualizer-safe) ----------
         function reconcileFolders() {
             if (!running) return;
 
             const ul = getDMListUl();
             if (!ul) return;
 
+            const scroller = ul.closest('[class*="scroller_"]') || ul.parentElement;
+            if (!scroller) return;
+
+            resolveStores();
             extractChannelsFromFiber(ul);
 
-            // Locate the "Direct Messages" section header
-            const headerAnchor = ul.querySelector('[class*="privateChannelsHeaderContainer"]') || ul.querySelector('h2');
-            let rootContainer = ul.querySelector("#bdf-folders-container");
-
-            // If headerAnchor is scrolled off screen, folders smoothly scroll off too
-            if (!headerAnchor || !headerAnchor.isConnected) {
-                if (rootContainer) rootContainer.remove();
-                return;
-            }
-
-            // If no folders exist, check once more before giving up
             if (!state.folders || state.folders.length === 0) {
                 const reloaded = loadState();
                 if (reloaded.folders && reloaded.folders.length > 0) {
                     state = reloaded;
-                    updateDynamicHidingStyles();
-                } else {
-                    if (rootContainer) rootContainer.remove();
-                    attachDragListeners(ul);
-                    return;
                 }
             }
 
-            // Ensure container exists
+            const visibleFolders = (state.folders || []).filter(f => f.channelIds && f.channelIds.length > 0);
+            let rootContainer = scroller.querySelector("#bdf-folders-container") || document.getElementById("bdf-folders-container");
+
+            // If there are zero folders, hand full control back to native Discord
+            if (visibleFolders.length === 0) {
+                ul.classList.remove("bdf-managed-ul");
+                ul.style.removeProperty("--bdf-ul-min-h");
+                lastRenderSig = "";
+                if (rootContainer) rootContainer.remove();
+                attachDragListeners(scroller);
+                return;
+            }
+
+            // Manage Discord's virtualizer ul so Friends & Direct Messages don't jump when scrolled off-screen
+            ul.classList.add("bdf-managed-ul");
+            const headerAnchor = ul.querySelector('[class*="privateChannelsHeaderContainer"]') || ul.querySelector('h2');
+            if (headerAnchor && headerAnchor.isConnected) {
+                let topH = 0;
+                for (const child of ul.children) {
+                    if (child.nodeType !== 1) continue;
+                    if (child.matches('li:has(a[href*="/channels/@me/"])')) continue;
+                    if (child.style && child.style.height && child.children.length === 0) continue;
+                    const cs = getComputedStyle(child);
+                    if (cs.display === "none") continue;
+                    topH += child.offsetHeight + parseFloat(cs.marginTop || 0) + parseFloat(cs.marginBottom || 0);
+                }
+                if (topH > 20) {
+                    lastTopHeight = Math.ceil(topH);
+                    ul.style.setProperty("--bdf-ul-min-h", lastTopHeight + "px");
+                }
+            } else if (lastTopHeight > 0) {
+                ul.style.setProperty("--bdf-ul-min-h", lastTopHeight + "px");
+            }
+
             if (!rootContainer) {
                 rootContainer = document.createElement("div");
                 rootContainer.id = "bdf-folders-container";
                 rootContainer.className = "bdf-folders-root";
+                lastRenderSig = "";
             }
 
-            // Anchor strictly right after Direct Messages header:
-            // This guarantees folders are NEVER at index 0 and NEVER above "Friends"!
-            if (headerAnchor.nextSibling !== rootContainer) {
-                ul.insertBefore(rootContainer, headerAnchor.nextSibling);
+            // Anchor directly after ul inside scroller (outside React's ListThin reconciliation!)
+            if (rootContainer.parentElement !== scroller || ul.nextElementSibling !== rootContainer) {
+                scroller.insertBefore(rootContainer, ul.nextSibling);
             }
 
-            const currentPath = window.location.pathname || "";
+            const pathMatch = (window.location.pathname || "").match(/\/channels\/@me\/(\d+)/);
+            const activeChId = (stores.selected && stores.selected.getChannelId && stores.selected.getChannelId()) || (pathMatch && pathMatch[1]) || "";
 
-            // Render/update folder blocks in the exact user-defined order
-            rootContainer.innerHTML = "";
+            const folderedSet = new Set();
+            visibleFolders.forEach(f => f.channelIds.forEach(id => folderedSet.add(String(id))));
+            const allDMIds = getAllDMChannelIds(ul);
+            const unfiledIds = allDMIds.filter(id => !folderedSet.has(id));
 
-            const visibleFolders = state.folders.filter(f => f.channelIds && f.channelIds.length > 0);
+            // Build deterministic render signature so scrolling / idle ticks never flash or destroy loaded avatars
+            const sigParts = [];
+            for (const f of visibleFolders) {
+                const memParts = f.channelIds.map(id => {
+                    const info = getChannelInfo(id);
+                    return `${id}:${info.name}:${info.avatar}:${info.status}:${info.isMobile ? 1 : 0}:${info.unreadCount}:${info.hasUnread ? 1 : 0}:${info.subtext}`;
+                });
+                sigParts.push(`F|${f.id}|${f.name}|${f.color}|${f.collapsed ? 1 : 0}|${memParts.join(",")}`);
+            }
+            for (const id of unfiledIds) {
+                const info = getChannelInfo(id);
+                sigParts.push(`U|${id}:${info.name}:${info.avatar}:${info.status}:${info.isMobile ? 1 : 0}:${info.unreadCount}:${info.hasUnread ? 1 : 0}:${info.isPinned ? 1 : 0}:${info.subtext}`);
+            }
+            const nextSig = sigParts.join(";");
+
+            if (nextSig === lastRenderSig && rootContainer.children.length > 0) {
+                // Fast path: only sync selection highlight without rebuilding DOM / reloading images
+                rootContainer.querySelectorAll(".bdf-dm-item").forEach(el => {
+                    const id = el.getAttribute("data-channel-id");
+                    el.classList.toggle("bdf-selected", !!activeChId && id === String(activeChId));
+                });
+                attachDragListeners(scroller);
+                return;
+            }
+            lastRenderSig = nextSig;
 
             function moveFolder(folderId, delta) {
                 const visIdx = visibleFolders.findIndex(f => f.id === folderId);
@@ -1095,6 +1527,8 @@
                 reconcileFolders();
             }
 
+            const frag = document.createDocumentFragment();
+
             for (let vIdx = 0; vIdx < visibleFolders.length; vIdx++) {
                 const folder = visibleFolders[vIdx];
                 const isFirst = vIdx === 0;
@@ -1105,29 +1539,33 @@
                 block.setAttribute("data-folder-id", folder.id);
                 block.style.setProperty("--bdf-folder-color", folder.color);
 
-                // Header
                 const header = document.createElement("div");
                 header.className = "bdf-folder-header" + (folder.collapsed ? " bdf-collapsed" : "");
                 header.setAttribute("data-folder-id", folder.id);
 
-                // Unread check
+                const itemsContainer = document.createElement("div");
+                itemsContainer.className = "bdf-folder-items";
+
                 let hasUnread = false;
                 for (const chId of folder.channelIds) {
-                    const nativeA = ul.querySelector(`a[href*="/channels/@me/${chId}"]`);
-                    if (nativeA) {
-                        const li = nativeA.closest('li') || nativeA.parentElement;
-                        if (li && li.querySelector('[class*="badge_"], [class*="numberBadge_"], [class*="unread_"]')) {
+                    const rendered = createDMItemEl(chId, ul, folder, activeChId);
+                    if (rendered.isUnread) {
+                        hasUnread = true;
+                    } else {
+                        const nativeA = ul.querySelector(`a[href*="/channels/@me/${chId}"]`);
+                        const nativeLi = nativeA && (nativeA.closest("li") || nativeA.parentElement);
+                        if (nativeLi && nativeLi.querySelector('[class*="badge_"], [class*="numberBadge_"], [class*="unread_"]')) {
                             hasUnread = true;
-                            break;
                         }
                     }
+                    itemsContainer.appendChild(rendered.el);
                 }
 
                 header.innerHTML = `
                     <div class="bdf-left">
                         <span class="bdf-chevron">${ICONS.chevron}</span>
                         <span class="bdf-icon-wrap">${ICONS.folder(folder.color)}</span>
-                        <span class="bdf-name" title="${folder.name.replace(/"/g, '&quot;')}">${folder.name}</span>
+                        <span class="bdf-name" title="${esc(folder.name)}">${esc(folder.name)}</span>
                         <span class="bdf-badge">${folder.channelIds.length}</span>
                         ${hasUnread && folder.collapsed ? `<span class="bdf-unread-dot" title="New message in folder!"></span>` : ``}
                     </div>
@@ -1166,26 +1604,11 @@
                 });
 
                 const upBtn = header.querySelector(".bdf-action-up");
-                if (upBtn) {
-                    upBtn.addEventListener("click", (e) => {
-                        e.stopPropagation();
-                        moveFolder(folder.id, -1);
-                    });
-                }
+                if (upBtn) upBtn.addEventListener("click", (e) => { e.stopPropagation(); moveFolder(folder.id, -1); });
                 const downBtn = header.querySelector(".bdf-action-down");
-                if (downBtn) {
-                    downBtn.addEventListener("click", (e) => {
-                        e.stopPropagation();
-                        moveFolder(folder.id, 1);
-                    });
-                }
+                if (downBtn) downBtn.addEventListener("click", (e) => { e.stopPropagation(); moveFolder(folder.id, 1); });
                 const editBtn = header.querySelector(".bdf-action-edit");
-                if (editBtn) {
-                    editBtn.addEventListener("click", (e) => {
-                        e.stopPropagation();
-                        showFolderModal(folder, false);
-                    });
-                }
+                if (editBtn) editBtn.addEventListener("click", (e) => { e.stopPropagation(); showFolderModal(folder, false); });
                 const ungroupBtn = header.querySelector(".bdf-action-ungroup");
                 if (ungroupBtn) {
                     ungroupBtn.addEventListener("click", (e) => {
@@ -1200,102 +1623,26 @@
                 }
 
                 block.appendChild(header);
-
-                // Member items container
-                const itemsContainer = document.createElement("div");
-                itemsContainer.className = "bdf-folder-items";
-
-                for (const chId of folder.channelIds) {
-                    const info = getChannelInfo(chId);
-                    const itemEl = document.createElement("div");
-                    const isSelected = currentPath.includes(chId);
-
-                    itemEl.className = "bdf-dm-item" + (isSelected ? " bdf-selected" : "");
-                    itemEl.setAttribute("data-channel-id", chId);
-                    itemEl.setAttribute("data-folder-id", folder.id);
-                    itemEl.style.setProperty("--bdf-item-color", folder.color);
-                    itemEl.style.setProperty("--bdf-item-glow", folder.color + "44");
-
-                    // Status dot HTML
-                    let statusInner = "";
-                    if (info.status === "dnd") statusInner = '<span class="bdf-dnd-minus"></span>';
-                    else if (info.status === "idle") statusInner = '<span class="bdf-idle-moon"></span>';
-
-                    // Clan tag HTML
-                    let clanHtml = "";
-                    if (info.clan && info.clan.tag) {
-                        clanHtml = `<span class="bdf-clan-tag">${info.clan.tag}</span>`;
-                    }
-
-                    itemEl.innerHTML = `
-                        <div class="bdf-dm-avatar-wrap">
-                            <img src="${info.avatar}" class="bdf-dm-avatar" loading="lazy" onerror="this.src='https://cdn.discordapp.com/embed/avatars/0.png'">
-                            <span class="bdf-dm-status-dot bdf-status-${info.status || 'offline'}" title="${(info.status || 'offline').toUpperCase()}">
-                                ${statusInner}
-                            </span>
-                        </div>
-                        <div class="bdf-dm-text-wrap">
-                            <span class="bdf-dm-name" title="${info.name.replace(/"/g, '&quot;')}">${info.name}</span>
-                            ${clanHtml}
-                        </div>
-                    `;
-
-                    // Quick remove "x" button on hover
-                    const removeBtn = document.createElement("button");
-                    removeBtn.type = "button";
-                    removeBtn.className = "bdf-btn-remove-dm";
-                    removeBtn.title = "Remove from folder";
-                    removeBtn.setAttribute("aria-label", "Remove from folder");
-                    removeBtn.innerHTML = ICONS.close;
-                    removeBtn.addEventListener("click", (e) => {
-                        e.stopPropagation();
-                        folder.channelIds = (folder.channelIds || []).filter(id => id !== chId);
-                        saveState();
-                        reconcileFolders();
-                    });
-                    itemEl.appendChild(removeBtn);
-
-                    // Click to navigate
-                    itemEl.addEventListener("click", () => {
-                        if (justDragged) return;
-                        const nativeA = ul.querySelector(`a[href*="/channels/@me/${chId}"]`);
-                        if (nativeA) {
-                            nativeA.click();
-                        } else {
-                            history.pushState(null, "", `/channels/@me/${chId}`);
-                            window.dispatchEvent(new PopStateEvent("popstate"));
-                        }
-                        setTimeout(() => reconcileFolders(), 80);
-                    });
-
-                    // Context menu forwarding
-                    itemEl.addEventListener("contextmenu", (e) => {
-                        const nativeA = ul.querySelector(`a[href*="/channels/@me/${chId}"]`);
-                        if (nativeA) {
-                            e.preventDefault();
-                            nativeA.dispatchEvent(new MouseEvent("contextmenu", {
-                                bubbles: true,
-                                cancelable: true,
-                                view: window,
-                                clientX: e.clientX,
-                                clientY: e.clientY
-                            }));
-                        }
-                    });
-
-                    itemsContainer.appendChild(itemEl);
-                }
-
                 block.appendChild(itemsContainer);
-                rootContainer.appendChild(block);
+                frag.appendChild(block);
             }
 
-            attachDragListeners(ul);
+            // Render ALL unfiled DMs below folders so no profiles are lost behind Discord's virtualizer
+            const unfiledContainer = document.createElement("div");
+            unfiledContainer.id = "bdf-unfiled-section";
+            unfiledContainer.className = "bdf-unfiled-list";
+            for (const chId of unfiledIds) {
+                unfiledContainer.appendChild(createDMItemEl(chId, ul, null, activeChId).el);
+            }
+            frag.appendChild(unfiledContainer);
+
+            rootContainer.replaceChildren(frag);
+            attachDragListeners(scroller);
         }
 
         function scheduleReconcile() {
             clearTimeout(reconcileTimer);
-            reconcileTimer = setTimeout(() => reconcileFolders(), 150);
+            reconcileTimer = setTimeout(() => reconcileFolders(), 120);
         }
 
         // ---------- Drag & Drop Interaction Engine ----------
@@ -1341,28 +1688,15 @@
             return (nameEl ? nameEl.innerText || nameEl.textContent : "Direct Message").trim().split("\n")[0] || "Direct Message";
         }
 
-        function attachDragListeners(ul) {
-            if (!ul || ul.__bdf_drag_init) return;
-            ul.__bdf_drag_init = true;
-
-            // Scroll listener on scroller to reconcile when scrolled back to top
-            const scroller = ul.closest('[class*="scroller_"]') || ul.parentElement;
-            if (scroller && !scroller.__bdf_scroll_init) {
-                scroller.__bdf_scroll_init = true;
-                let scrollDebounce = null;
-                scroller.addEventListener("scroll", () => {
-                    clearTimeout(scrollDebounce);
-                    scrollDebounce = setTimeout(() => {
-                        reconcileFolders();
-                    }, 100);
-                }, { passive: true });
-            }
+        function attachDragListeners(scroller) {
+            if (!scroller || scroller.__bdf_drag_init) return;
+            scroller.__bdf_drag_init = true;
 
             // Prevent native link dragging
-            ul.addEventListener("dragstart", (e) => e.preventDefault());
+            scroller.addEventListener("dragstart", (e) => e.preventDefault());
 
-            // Pointer mousedown to start drag (Supports BOTH DMs and Folder Headers!)
-            ul.addEventListener("mousedown", (e) => {
+            // Pointer mousedown to start drag (Supports DMs in folders, unfiled DMs, and Folder Headers)
+            scroller.addEventListener("mousedown", (e) => {
                 if (e.button !== 0) return; // Left click only
                 if (e.target.closest("button") || e.target.closest(".bdf-actions")) return;
 
@@ -1407,264 +1741,268 @@
                     isDragging: false
                 };
             });
+        }
 
-            document.addEventListener("mousemove", (e) => {
-                if (!dragState) return;
+        const onDragMouseMove = (e) => {
+            if (!dragState) return;
 
-                // Threshold to initiate drag
-                if (!dragState.isDragging) {
-                    const dist = Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY);
-                    if (dist > 5) {
-                        dragState.isDragging = true;
-                        justDragged = true;
+            if (!dragState.isDragging) {
+                const dist = Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY);
+                if (dist > 5) {
+                    dragState.isDragging = true;
+                    justDragged = true;
 
-                        ghostEl = document.createElement("div");
-                        ghostEl.className = "bdf-drag-ghost";
+                    ghostEl = document.createElement("div");
+                    ghostEl.className = "bdf-drag-ghost";
 
-                        if (dragState.type === "folder") {
-                            ghostEl.innerHTML = `
-                                ${ICONS.folder(dragState.folder.color)}
-                                <span>${dragState.folder.name}</span>
-                            `;
-                        } else {
-                            ghostEl.innerHTML = `
-                                <img src="${dragState.avatar}" onerror="this.src='https://cdn.discordapp.com/embed/avatars/0.png'">
-                                <span>${dragState.title}</span>
-                            `;
-                        }
-                        document.body.appendChild(ghostEl);
-
-                        insertLineEl = document.createElement("div");
-                        insertLineEl.className = "bdf-insert-indicator";
-                        insertLineEl.style.display = "none";
-                        document.body.appendChild(insertLineEl);
+                    if (dragState.type === "folder") {
+                        ghostEl.innerHTML = `
+                            ${ICONS.folder(dragState.folder.color)}
+                            <span>${esc(dragState.folder.name)}</span>
+                        `;
                     } else {
-                        return;
+                        ghostEl.innerHTML = `
+                            <img src="${esc(dragState.avatar)}" onerror="this.src='https://cdn.discordapp.com/embed/avatars/0.png'">
+                            <span>${esc(dragState.title)}</span>
+                        `;
+                    }
+                    document.body.appendChild(ghostEl);
+
+                    insertLineEl = document.createElement("div");
+                    insertLineEl.className = "bdf-insert-indicator";
+                    insertLineEl.style.display = "none";
+                    document.body.appendChild(insertLineEl);
+                } else {
+                    return;
+                }
+            }
+
+            if (ghostEl) {
+                ghostEl.style.left = e.clientX + "px";
+                ghostEl.style.top = e.clientY + "px";
+            }
+
+            const elementsUnder = document.elementsFromPoint(e.clientX, e.clientY);
+            let hitTarget = null;
+            let hitAction = null;
+
+            // A. DRAGGING A FOLDER (Reordering folders)
+            if (dragState.type === "folder") {
+                for (const el of elementsUnder) {
+                    if (el === ghostEl || el === insertLineEl) continue;
+
+                    const targetHeader = el.closest(".bdf-folder-header");
+                    if (targetHeader && targetHeader.getAttribute("data-folder-id") !== dragState.folderId) {
+                        hitTarget = targetHeader;
+                        const rect = targetHeader.getBoundingClientRect();
+                        hitAction = (e.clientY < rect.top + rect.height / 2) ? "REORDER_FOLDER_BEFORE" : "REORDER_FOLDER_AFTER";
+                        break;
                     }
                 }
+            }
+            // B. DRAGGING A DM ITEM
+            else if (dragState.type === "dm") {
+                for (const el of elementsUnder) {
+                    if (el === ghostEl || el === insertLineEl) continue;
 
-                // Update ghost position
-                if (ghostEl) {
-                    ghostEl.style.left = e.clientX + "px";
-                    ghostEl.style.top = e.clientY + "px";
-                }
-
-                // Hit testing
-                const elementsUnder = document.elementsFromPoint(e.clientX, e.clientY);
-                let hitTarget = null;
-                let hitAction = null;
-
-                // A. DRAGGING A FOLDER (Reordering folders)
-                if (dragState.type === "folder") {
-                    for (const el of elementsUnder) {
-                        if (el === ghostEl || el === insertLineEl) continue;
-
-                        const targetHeader = el.closest(".bdf-folder-header");
-                        if (targetHeader && targetHeader.getAttribute("data-folder-id") !== dragState.folderId) {
-                            hitTarget = targetHeader;
-                            const rect = targetHeader.getBoundingClientRect();
-                            hitAction = (e.clientY < rect.top + rect.height / 2) ? "REORDER_FOLDER_BEFORE" : "REORDER_FOLDER_AFTER";
+                    const folderHeader = el.closest(".bdf-folder-header");
+                    if (folderHeader) {
+                        const fId = folderHeader.getAttribute("data-folder-id");
+                        const folder = findFolderById(fId);
+                        if (folder && !folder.channelIds.includes(dragState.channelId)) {
+                            hitTarget = folderHeader;
+                            hitAction = "ADD_TO_FOLDER";
                             break;
                         }
                     }
-                }
-                // B. DRAGGING A DM ITEM
-                else if (dragState.type === "dm") {
-                    for (const el of elementsUnder) {
-                        if (el === ghostEl || el === insertLineEl) continue;
 
-                        // Hover over a Folder Header -> Add to folder
-                        const folderHeader = el.closest(".bdf-folder-header");
-                        if (folderHeader) {
-                            const fId = folderHeader.getAttribute("data-folder-id");
-                            const folder = findFolderById(fId);
-                            if (folder && !folder.channelIds.includes(dragState.channelId)) {
-                                hitTarget = folderHeader;
-                                hitAction = "ADD_TO_FOLDER";
-                                break;
-                            }
-                        }
-
-                        // Hover over another DM item
-                        const dmItem = el.closest('li:has(a[href*="/channels/@me/"]), .bdf-dm-item');
-                        if (dmItem && dmItem !== dragState.sourceLi) {
-                            const targetChId = getDMChannelIdFromElement(dmItem);
-                            if (targetChId && targetChId !== dragState.channelId) {
-                                const sourceFolder = findFolderOfChannel(dragState.channelId);
-                                const targetFolder = findFolderOfChannel(targetChId);
-
-                                if (targetFolder && sourceFolder && targetFolder.id === sourceFolder.id) {
-                                    // Reorder within same folder
-                                    hitTarget = dmItem;
-                                    const rect = dmItem.getBoundingClientRect();
-                                    hitAction = (e.clientY < rect.top + rect.height / 2) ? "INSERT_BEFORE" : "INSERT_AFTER";
-                                } else if (targetFolder) {
-                                    // Target belongs to a folder -> add to that folder
-                                    hitTarget = targetFolder;
-                                    hitAction = "ADD_TO_FOLDER_VIA_ITEM";
-                                } else {
-                                    // Combine two unfiled DMs into a new folder
-                                    hitTarget = dmItem;
-                                    hitAction = "CREATE_FOLDER";
-                                }
-                                break;
-                            }
-                        }
-
-                        // Hover over unfiled list / header -> Move out of folder
-                        const nav = el.closest('nav[class*="privateChannels_"], nav[aria-label*="Private Channels"]');
-                        if (nav) {
+                    const dmItem = el.closest('li:has(a[href*="/channels/@me/"]), .bdf-dm-item');
+                    if (dmItem && dmItem !== dragState.sourceLi) {
+                        const targetChId = getDMChannelIdFromElement(dmItem);
+                        if (targetChId && targetChId !== dragState.channelId) {
                             const sourceFolder = findFolderOfChannel(dragState.channelId);
-                            if (sourceFolder) {
-                                hitTarget = nav;
-                                hitAction = "MOVE_OUT";
+                            const targetFolder = findFolderOfChannel(targetChId);
+
+                            if (targetFolder && sourceFolder && targetFolder.id === sourceFolder.id) {
+                                hitTarget = dmItem;
+                                const rect = dmItem.getBoundingClientRect();
+                                hitAction = (e.clientY < rect.top + rect.height / 2) ? "INSERT_BEFORE" : "INSERT_AFTER";
+                            } else if (targetFolder) {
+                                hitTarget = targetFolder;
+                                hitAction = "ADD_TO_FOLDER_VIA_ITEM";
+                            } else {
+                                hitTarget = dmItem;
+                                hitAction = "CREATE_FOLDER";
                             }
+                            break;
+                        }
+                    }
+
+                    const unfiledZone = el.closest('#bdf-unfiled-section, nav[class*="privateChannels_"], nav[aria-label*="Private Channels"], nav[aria-label*="Bezpośrednie"]');
+                    if (unfiledZone) {
+                        const sourceFolder = findFolderOfChannel(dragState.channelId);
+                        if (sourceFolder) {
+                            hitTarget = unfiledZone;
+                            hitAction = "MOVE_OUT";
                         }
                     }
                 }
+            }
 
-                // Update visuals based on hitAction
-                if (currentDropTarget !== hitTarget || currentDropAction !== hitAction) {
-                    removeDropVisuals();
-                    currentDropTarget = hitTarget;
-                    currentDropAction = hitAction;
-
-                    if (hitAction === "CREATE_FOLDER" && hitTarget) {
-                        hitTarget.classList.add("bdf-drop-combine");
-                        hitTarget.setAttribute("data-bdf-drop-label", "+ New Folder");
-                    } else if (hitAction === "ADD_TO_FOLDER" && hitTarget) {
-                        hitTarget.classList.add("bdf-drop-hover");
-                    } else if (hitAction === "ADD_TO_FOLDER_VIA_ITEM" && hitTarget) {
-                        const fHeader = ul.querySelector(`.bdf-folder-header[data-folder-id="${hitTarget.id}"]`);
-                        if (fHeader) fHeader.classList.add("bdf-drop-hover");
-                    } else if ((hitAction === "INSERT_BEFORE" || hitAction === "INSERT_AFTER" || hitAction === "REORDER_FOLDER_BEFORE" || hitAction === "REORDER_FOLDER_AFTER") && hitTarget && insertLineEl) {
-                        const rect = hitTarget.getBoundingClientRect();
-                        insertLineEl.style.display = "block";
-                        insertLineEl.style.width = (rect.width - 16) + "px";
-                        insertLineEl.style.left = (rect.left + 8) + "px";
-                        const isBefore = (hitAction === "INSERT_BEFORE" || hitAction === "REORDER_FOLDER_BEFORE");
-                        insertLineEl.style.top = (isBefore ? rect.top - 1 : rect.bottom - 1) + "px";
-                    }
-                }
-            });
-
-            document.addEventListener("mouseup", () => {
-                if (!dragState) return;
-
-                const wasDragging = dragState.isDragging;
-                const dState = dragState;
-                const target = currentDropTarget;
-                const action = currentDropAction;
-
+            if (currentDropTarget !== hitTarget || currentDropAction !== hitAction) {
                 removeDropVisuals();
-                dragState = null;
+                currentDropTarget = hitTarget;
+                currentDropAction = hitAction;
 
-                if (!wasDragging) return;
-
-                setTimeout(() => { justDragged = false; }, 150);
-
-                // 1. REORDER FOLDERS
-                if ((action === "REORDER_FOLDER_BEFORE" || action === "REORDER_FOLDER_AFTER") && target) {
-                    const targetFolderId = target.getAttribute("data-folder-id");
-                    const fromIdx = state.folders.findIndex(f => f.id === dState.folderId);
-                    if (fromIdx !== -1 && targetFolderId) {
-                        const [moved] = state.folders.splice(fromIdx, 1);
-                        let toIdx = state.folders.findIndex(f => f.id === targetFolderId);
-                        if (toIdx !== -1) {
-                            if (action === "REORDER_FOLDER_AFTER") toIdx++;
-                            state.folders.splice(toIdx, 0, moved);
-                            saveState();
-                            reconcileFolders();
-                        }
-                    }
-                    return;
+                if (hitAction === "CREATE_FOLDER" && hitTarget) {
+                    hitTarget.classList.add("bdf-drop-combine");
+                    hitTarget.setAttribute("data-bdf-drop-label", "+ New Folder");
+                } else if (hitAction === "ADD_TO_FOLDER" && hitTarget) {
+                    hitTarget.classList.add("bdf-drop-hover");
+                } else if (hitAction === "ADD_TO_FOLDER_VIA_ITEM" && hitTarget) {
+                    const fHeader = document.querySelector(`#bdf-folders-container .bdf-folder-header[data-folder-id="${hitTarget.id}"]`);
+                    if (fHeader) fHeader.classList.add("bdf-drop-hover");
+                } else if ((hitAction === "INSERT_BEFORE" || hitAction === "INSERT_AFTER" || hitAction === "REORDER_FOLDER_BEFORE" || hitAction === "REORDER_FOLDER_AFTER") && hitTarget && insertLineEl) {
+                    const rect = hitTarget.getBoundingClientRect();
+                    insertLineEl.style.display = "block";
+                    insertLineEl.style.width = (rect.width - 16) + "px";
+                    insertLineEl.style.left = (rect.left + 8) + "px";
+                    const isBefore = (hitAction === "INSERT_BEFORE" || hitAction === "REORDER_FOLDER_BEFORE");
+                    insertLineEl.style.top = (isBefore ? rect.top - 1 : rect.bottom - 1) + "px";
                 }
+            }
+        };
 
-                // 2. DM ACTIONS
-                const draggedChannelId = dState.channelId;
+        const onDragMouseUp = () => {
+            if (!dragState) return;
 
-                if (action === "CREATE_FOLDER" && target) {
-                    const targetChId = getDMChannelIdFromElement(target);
-                    if (targetChId && targetChId !== draggedChannelId) {
-                        const newFolder = {
-                            id: "dmf_" + Math.random().toString(36).slice(2, 9),
-                            name: "New Folder",
-                            color: "#9dbfea",
-                            collapsed: false,
-                            channelIds: [draggedChannelId, targetChId]
-                        };
-                        showFolderModal(newFolder, true);
-                        state.folders.unshift(newFolder);
+            const wasDragging = dragState.isDragging;
+            const dState = dragState;
+            const target = currentDropTarget;
+            const action = currentDropAction;
+
+            removeDropVisuals();
+            dragState = null;
+
+            if (!wasDragging) return;
+
+            setTimeout(() => { justDragged = false; }, 150);
+
+            if ((action === "REORDER_FOLDER_BEFORE" || action === "REORDER_FOLDER_AFTER") && target) {
+                const targetFolderId = target.getAttribute("data-folder-id");
+                const fromIdx = state.folders.findIndex(f => f.id === dState.folderId);
+                if (fromIdx !== -1 && targetFolderId) {
+                    const [moved] = state.folders.splice(fromIdx, 1);
+                    let toIdx = state.folders.findIndex(f => f.id === targetFolderId);
+                    if (toIdx !== -1) {
+                        if (action === "REORDER_FOLDER_AFTER") toIdx++;
+                        state.folders.splice(toIdx, 0, moved);
                         saveState();
                         reconcileFolders();
                     }
-                } else if (action === "ADD_TO_FOLDER" && target) {
-                    const fId = target.getAttribute("data-folder-id");
-                    const folder = findFolderById(fId);
-                    if (folder) {
-                        state.folders.forEach(f => {
-                            f.channelIds = (f.channelIds || []).filter(id => id !== draggedChannelId);
-                        });
-                        folder.channelIds.push(draggedChannelId);
-                        saveState();
-                        reconcileFolders();
-                    }
-                } else if (action === "ADD_TO_FOLDER_VIA_ITEM" && target) {
-                    const folder = target;
+                }
+                return;
+            }
+
+            const draggedChannelId = dState.channelId;
+
+            if (action === "CREATE_FOLDER" && target) {
+                const targetChId = getDMChannelIdFromElement(target);
+                if (targetChId && targetChId !== draggedChannelId) {
+                    const newFolder = {
+                        id: "dmf_" + Math.random().toString(36).slice(2, 9),
+                        name: "New Folder",
+                        color: "#9dbfea",
+                        collapsed: false,
+                        channelIds: [draggedChannelId, targetChId]
+                    };
+                    showFolderModal(newFolder, true);
+                    state.folders.unshift(newFolder);
+                    saveState();
+                    reconcileFolders();
+                }
+            } else if (action === "ADD_TO_FOLDER" && target) {
+                const fId = target.getAttribute("data-folder-id");
+                const folder = findFolderById(fId);
+                if (folder) {
                     state.folders.forEach(f => {
                         f.channelIds = (f.channelIds || []).filter(id => id !== draggedChannelId);
                     });
                     folder.channelIds.push(draggedChannelId);
                     saveState();
                     reconcileFolders();
-                } else if (action === "MOVE_OUT") {
-                    state.folders.forEach(f => {
-                        f.channelIds = (f.channelIds || []).filter(id => id !== draggedChannelId);
-                    });
+                }
+            } else if (action === "ADD_TO_FOLDER_VIA_ITEM" && target) {
+                const folder = target;
+                state.folders.forEach(f => {
+                    f.channelIds = (f.channelIds || []).filter(id => id !== draggedChannelId);
+                });
+                folder.channelIds.push(draggedChannelId);
+                saveState();
+                reconcileFolders();
+            } else if (action === "MOVE_OUT") {
+                state.folders.forEach(f => {
+                    f.channelIds = (f.channelIds || []).filter(id => id !== draggedChannelId);
+                });
+                saveState();
+                reconcileFolders();
+            } else if ((action === "INSERT_BEFORE" || action === "INSERT_AFTER") && target) {
+                const targetChId = getDMChannelIdFromElement(target);
+                const folder = findFolderOfChannel(targetChId);
+                if (folder) {
+                    folder.channelIds = (folder.channelIds || []).filter(id => id !== draggedChannelId);
+                    const tIdx = folder.channelIds.indexOf(targetChId);
+                    const insertIdx = (action === "INSERT_BEFORE") ? Math.max(0, tIdx) : tIdx + 1;
+                    folder.channelIds.splice(insertIdx, 0, draggedChannelId);
                     saveState();
                     reconcileFolders();
-                } else if ((action === "INSERT_BEFORE" || action === "INSERT_AFTER") && target) {
-                    const targetChId = getDMChannelIdFromElement(target);
-                    const folder = findFolderOfChannel(targetChId);
-                    if (folder) {
-                        folder.channelIds = (folder.channelIds || []).filter(id => id !== draggedChannelId);
-                        const tIdx = folder.channelIds.indexOf(targetChId);
-                        const insertIdx = (action === "INSERT_BEFORE") ? Math.max(0, tIdx) : tIdx + 1;
-                        folder.channelIds.splice(insertIdx, 0, draggedChannelId);
-                        saveState();
-                        reconcileFolders();
-                    }
                 }
-            });
-        }
+            }
+        };
+
+        document.addEventListener("mousemove", onDragMouseMove);
+        document.addEventListener("mouseup", onDragMouseUp);
 
         // ---------- Observer Setup ----------
-        function setupObserver() {
+        function ensureObserved() {
             const ul = getDMListUl();
-            if (ul) {
+            if (ul && ul !== observedUl) {
+                observedUl = ul;
+                lastTopHeight = 0;
+                lastRenderSig = "";
                 if (mutationObserver) mutationObserver.disconnect();
                 mutationObserver = new MutationObserver(() => {
                     scheduleReconcile();
                 });
                 mutationObserver.observe(ul, { childList: true });
                 reconcileFolders();
-            } else {
-                setTimeout(setupObserver, 500);
             }
+            return !!ul;
         }
-        setupObserver();
+
+        if (api.dom && api.dom.observe) {
+            api.dom.observe(() => {
+                if (!running) return;
+                if (ensureObserved()) scheduleReconcile();
+            }, { throttle: 250 });
+        }
+        ensureObserved();
 
         const pollInterval = setInterval(() => {
             if (!running) return;
+            ensureObserved();
             const ul = getDMListUl();
             if (ul) {
-                const headerAnchor = ul.querySelector('[class*="privateChannelsHeaderContainer"]') || ul.querySelector('h2');
-                const rootContainer = ul.querySelector("#bdf-folders-container");
-                if (headerAnchor && (!rootContainer || headerAnchor.nextSibling !== rootContainer)) {
-                    reconcileFolders();
+                const scroller = ul.closest('[class*="scroller_"]') || ul.parentElement;
+                const visibleFolders = (state.folders || []).filter(f => f.channelIds && f.channelIds.length > 0);
+                if (visibleFolders.length > 0 && scroller) {
+                    const rootContainer = scroller.querySelector("#bdf-folders-container");
+                    if (!rootContainer || ul.nextElementSibling !== rootContainer) {
+                        reconcileFolders();
+                    }
                 }
             }
-        }, 1200);
+        }, 1000);
 
         // ---------- Shift + Right-click: quick "Add to folder" menu (no dragging) ----------
         // Discord's normal right-click menu is left untouched; hold the chosen key to open this instead.
@@ -1755,10 +2093,17 @@
             clearInterval(pollInterval);
             clearTimeout(reconcileTimer);
             if (mutationObserver) mutationObserver.disconnect();
+            document.removeEventListener("mousemove", onDragMouseMove);
+            document.removeEventListener("mouseup", onDragMouseUp);
+            storeCleanups.forEach(fn => { try { fn(); } catch { } });
+            storeCleanups.length = 0;
             removeDropVisuals();
+            document.querySelectorAll("ul.bdf-managed-ul").forEach(u => {
+                u.classList.remove("bdf-managed-ul");
+                u.style.removeProperty("--bdf-ul-min-h");
+            });
             const rootContainer = document.querySelector("#bdf-folders-container");
             if (rootContainer) rootContainer.remove();
-            if (dynamicHidingStyleEl) dynamicHidingStyleEl.remove();
             const backdrop = document.querySelector(".bdf-modal-backdrop");
             if (backdrop) backdrop.remove();
         });
