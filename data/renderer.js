@@ -1911,7 +1911,7 @@
         const foot = h("div", { class: "fc-foot" },
             rec.author ? h("span", null, "by " + rec.author) : null,
             h("code", null, rec.file));
-        let more = null, optWrap = null, optsBox = null, optsBuilt = false;
+        let more = null, optWrap = null, optsBox = null, optsBuilt = false, keepOptWrap = hasOpts;
         const mountOpts = () => {
             if (optsBuilt) return true;
             optsBuilt = true;
@@ -1919,6 +1919,7 @@
             try { opts = rec.def.options(rec.api) || []; }
             catch (e) { opts = [note("Options error: " + (e && e.message || e))]; }
             if (!opts.length) {
+                keepOptWrap = false;
                 if (more) more.remove();
                 if (optWrap) optWrap.remove();
                 row.classList.remove("open");
@@ -1943,7 +1944,7 @@
             foot.append(more);
         }
         row.append(foot);
-        if (optWrap && optWrap.isConnected !== false) row.append(optWrap);
+        if (keepOptWrap && optWrap) row.append(optWrap);
         return row;
     }
 
