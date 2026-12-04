@@ -1,18 +1,14 @@
-// DM Folders v1.1.1 for Beecord
-// Organize Direct Messages (DMs) into collapsible, colored, custom-named folders via Drag & Drop.
-// Fixes in v1.1.1:
-// 1. Exact native Discord font (var(--font-primary), 16px, 500 weight, native colors).
-// 2. Full folder reordering: drag folder headers up/down to sort folders in any custom order!
-// 3. User status indicators (online, idle, dnd, offline, mobile) rendered on every avatar.
-// 4. Stable container architecture: never jumps above Friends, zero disappearing DMs.
+// DM Folders v2.0.0 for Beecord
+// Rewritten from scratch for zero-lag rendering, keyed DOM reuse, full theme support (Christmas ImGui & Celestial ImGui),
+// and virtualizer-safe scrolling with all Direct Message profiles intact.
 // Author: blxstn (2026)
 
 (window.beecord || window.blxstncord).definePlugin({
     id: "dm-folders",
     name: "DM Folders",
-    description: "Create and manage folders in your Direct Messages sidebar with drag & drop, custom names, colors, and reordering.",
+    description: "Create and organize folders in your Direct Messages sidebar with drag & drop, arrow reordering, custom names, and theme-aware colors.",
     author: "blxstn",
-    version: "1.1.1",
+    version: "2.0.0",
     enabledByDefault: true,
     webpack: false,
 
@@ -24,37 +20,39 @@
         let observedUl = null;
         let lastTopHeight = 0;
         let lastUlChildCount = 0;
-        let unfiledLimit = 50;
-        let lastUnfiledTotal = 0;
+        let unfiledLimit = 40;
         let lastUnfiledIds = [];
-        let lastRenderSig = "";
         let justDragged = false;
-        let cachedChannels = {};
+        let navUtils = null;
+        let storesWired = false;
+        let activeModalBackdrop = null;
+        let bdfMenu = null;
+
+        const cachedChannels = Object.create(null);
         let cachedFiberOrder = [];
-        let cachedStatus = {}; // channelId -> { status, activities, isMobile }
+        const cachedStatus = Object.create(null);
         const storeCleanups = [];
 
-        // ---------- Preset Color Palette ----------
+        // Keyed DOM pools so existing elements & avatars are never destroyed or reloaded needlessly
+        const dmNodes = new Map();     // channelId -> node record
+        const folderNodes = new Map(); // folderId -> node record
+
         const PRESET_COLORS = [
-            { name: "Bee Gold", hex: "#f0b232" },
+            { name: "Cranberry", hex: "#e86472" },
+            { name: "Pine Green", hex: "#67d691" },
+            { name: "Fairy Gold", hex: "#f4ca6c" },
+            { name: "Winter Frost", hex: "#9bd0ff" },
             { name: "Blurple", hex: "#5865f2" },
-            { name: "Emerald", hex: "#23a559" },
-            { name: "Coral Red", hex: "#f23f42" },
+            { name: "Bee Gold", hex: "#f0b232" },
+            { name: "Emerald", hex: "#23a55a" },
             { name: "Fuchsia", hex: "#eb459e" },
-            { name: "Cyan Sky", hex: "#00a8fc" },
             { name: "Royal Purple", hex: "#9b59b6" },
-            { name: "Sunset Orange", hex: "#e67e22" },
-            { name: "Obsidian Dark", hex: "#4e5058" },
-            { name: "Pure White", hex: "#f2f3f5" }
+            { name: "Snow White", hex: "#f1f6ff" }
         ];
 
-        // ==================== Multi-Layer Redundant Storage ====================
-        // Layer 1: Injected disk file from loader (__beecordDiskFolders)
-        // Layer 2: Real-time IPC console command (cmd:save-folders -> folders.json on disk)
-        // Layer 3: api.settings (Discord config)
-        // Layer 4: localStorage ("beecord_dm_folders")
-        // Layer 5: IndexedDB ("beecord_dm_folders_db")
+        // ==================== Multi-Layer Redundant Persistence ====================
         const IDB_NAME = "beecord_dm_folders_db";
+
         function saveToIDB(data) {
             try {
                 const req = indexedDB.open(IDB_NAME, 1);
@@ -81,7 +79,7 @@
                         const getReq = tx.objectStore("store").get("folders");
                         getReq.onsuccess = () => {
                             db.close();
-                            if (getReq.result && Array.isArray(getReq.result) && getReq.result.length > 0) {
+                            if (Array.isArray(getReq.result) && getReq.result.length > 0) {
                                 callback(getReq.result);
                             }
                         };
@@ -91,31 +89,43 @@
         }
 
         function sanitizeFolders(raw) {
-            if (!raw || !Array.isArray(raw)) return [];
-            return raw.map(f => ({
-                id: String(f.id || "dmf_" + Math.random().toString(36).slice(2, 9)),
-                name: String(f.name || "Folder"),
-                color: String(f.color || "#f0b232"),
-                collapsed: !!f.collapsed,
-                channelIds: Array.isArray(f.channelIds) ? f.channelIds.map(String) : []
-            })).filter(f => f.channelIds.length > 0);
+            if (!Array.isArray(raw)) return [];
+            const out = [];
+            for (const f of raw) {
+                if (!f || !Array.isArray(f.channelIds)) continue;
+                const seen = new Set();
+                const ids = [];
+                for (const rawId of f.channelIds) {
+                    const id = String(rawId || "");
+                    if (id && !seen.has(id)) {
+                        seen.add(id);
+                        ids.push(id);
+                    }
+                }
+                if (ids.length === 0) continue;
+                out.push({
+                    id: String(f.id || "dmf_" + Math.random().toString(36).slice(2, 9)),
+                    name: String(f.name || "Folder"),
+                    color: String(f.color || "#9bd0ff"),
+                    collapsed: !!f.collapsed,
+                    channelIds: ids
+                });
+            }
+            return out;
         }
 
         function loadState() {
             try {
-                // 1. Check window.__beecordDiskFolders (injected from loader.js on disk)
-                if (window.__beecordDiskFolders && Array.isArray(window.__beecordDiskFolders) && window.__beecordDiskFolders.length > 0) {
+                if (Array.isArray(window.__beecordDiskFolders) && window.__beecordDiskFolders.length > 0) {
                     return { folders: sanitizeFolders(window.__beecordDiskFolders) };
                 }
-                // 2. Check api.settings
                 const settingVal = api.settings.get("folders", null);
-                if (settingVal && Array.isArray(settingVal) && settingVal.length > 0) {
+                if (Array.isArray(settingVal) && settingVal.length > 0) {
                     return { folders: sanitizeFolders(settingVal) };
                 }
-                // 3. Check localStorage
                 try {
                     const lsVal = JSON.parse(localStorage.getItem("beecord_dm_folders") || "null");
-                    if (lsVal && Array.isArray(lsVal) && lsVal.length > 0) {
+                    if (Array.isArray(lsVal) && lsVal.length > 0) {
                         return { folders: sanitizeFolders(lsVal) };
                     }
                 } catch { }
@@ -126,104 +136,79 @@
         }
 
         let state = loadState();
-
-        // Async check from IndexedDB fallback if initial sync state was empty
         if (state.folders.length === 0) {
             loadFromIDB(folders => {
-                if (state.folders.length === 0 && folders && folders.length > 0) {
-                    state.folders = sanitizeFolders(folders);
+                if (!running || state.folders.length > 0) return;
+                const clean = sanitizeFolders(folders);
+                if (clean.length > 0) {
+                    state.folders = clean;
                     saveState();
-                    reconcileFolders();
+                    scheduleReconcile(0);
                 }
             });
         }
 
         function saveState() {
             try {
-                state.folders = (state.folders || []).filter(f => f.channelIds && f.channelIds.length > 0);
-                const cleanFolders = sanitizeFolders(state.folders);
-
-                // 1. In-memory window cache
-                window.__beecordDiskFolders = cleanFolders;
-
-                // 2. api.settings
-                api.settings.set("folders", cleanFolders);
-
-                // 3. localStorage
-                try { localStorage.setItem("beecord_dm_folders", JSON.stringify(cleanFolders)); } catch { }
-
-                // 4. IndexedDB permanent leveldb storage
-                saveToIDB(cleanFolders);
-
-                // 5. Direct disk write via loader
-                try { console.log("[beecord] cmd:save-folders:" + JSON.stringify(cleanFolders)); } catch { }
-            } catch (e) {
-                api.log("Failed to save state:", e && e.message ? e.message : String(e));
+                const clean = sanitizeFolders(state.folders);
+                state.folders = clean;
+                window.__beecordDiskFolders = clean;
+                api.settings.set("folders", clean);
+                try { localStorage.setItem("beecord_dm_folders", JSON.stringify(clean)); } catch { }
+                saveToIDB(clean);
+                try { console.log("[beecord] cmd:save-folders:" + JSON.stringify(clean)); } catch { }
+            } catch (err) {
+                api.log("saveState error:", err && err.message ? err.message : String(err));
             }
-            updateDynamicHidingStyles();
         }
 
         function findFolderOfChannel(channelId) {
-            return (state.folders || []).find(f => (f.channelIds || []).includes(String(channelId))) || null;
+            const target = String(channelId);
+            for (const f of state.folders) {
+                if (f.channelIds.includes(target)) return f;
+            }
+            return null;
         }
 
         function findFolderById(folderId) {
-            return (state.folders || []).find(f => f.id === String(folderId)) || null;
+            const target = String(folderId);
+            return state.folders.find(f => f.id === target) || null;
         }
 
-        // ---------- SVG Icons ----------
+        // ==================== Icons & CSS (100% Theme Variable Aware) ====================
         const ICONS = {
-            folder: (color) => `
-                <svg viewBox="0 0 24 24" class="bdf-icon-svg" style="fill: ${color}; filter: drop-shadow(0 0 4px ${color}66);">
-                    <path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/>
-                </svg>`,
-            chevron: `
-                <svg viewBox="0 0 24 24">
-                    <path fill="currentColor" d="M16.59 8.59L12 13.17 7.41 8.59 6 10l6 6 6-6z"/>
-                </svg>`,
-            arrowUp: `
-                <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor">
-                    <path d="M12 4l-6 6 1.41 1.41L11 7.83V20h2V7.83l3.59 3.58L18 10z"/>
-                </svg>`,
-            arrowDown: `
-                <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor">
-                    <path d="M12 20l6-6-1.41-1.41L13 16.17V4h-2v12.17l-3.59-3.58L6 14z"/>
-                </svg>`,
-            settings: `
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
-                    <path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/>
-                </svg>`,
-            trash: `
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
-                    <path d="M15 4V3H9v1H4v2h1v13c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V6h1V4h-5zm2 15H7V6h10v13zM9 8h2v9H9zm4 0h2v9h-2z"/>
-                </svg>`,
-            close: `
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
-                    <path d="M18.4 4L12 10.4L5.6 4L4 5.6L10.4 12L4 18.4L5.6 20L12 13.6L18.4 20L20 18.4L13.6 12L20 5.6L18.4 4Z"/>
-                </svg>`,
-            pin: `
-                <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor">
-                    <path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z"/>
-                </svg>`,
-            mobile: `
-                <svg viewBox="0 0 24 24" width="10" height="10" fill="currentColor">
-                    <path d="M15.5 1h-8C6.12 1 5 2.12 5 3.5v17C5 21.88 6.12 23 7.5 23h8c1.38 0 2.5-1.12 2.5-2.5v-17C18 2.12 16.88 1 15.5 1zm-4 21c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm4.5-4H7V4h9v14z"/>
-                </svg>`
+            folder: (color) =>
+                `<svg viewBox="0 0 24 24" class="bdf-icon-svg" style="fill:${color};filter:drop-shadow(0 0 4px ${color}55);"><path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>`,
+            chevron:
+                `<svg viewBox="0 0 24 24"><path fill="currentColor" d="M16.59 8.59L12 13.17 7.41 8.59 6 10l6 6 6-6z"/></svg>`,
+            arrowUp:
+                `<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><path d="M12 4l-6 6 1.41 1.41L11 7.83V20h2V7.83l3.59 3.58L18 10z"/></svg>`,
+            arrowDown:
+                `<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><path d="M12 20l6-6-1.41-1.41L13 16.17V4h-2v12.17l-3.59-3.58L6 14z"/></svg>`,
+            settings:
+                `<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>`,
+            trash:
+                `<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M15 4V3H9v1H4v2h1v13c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V6h1V4h-5zm2 15H7V6h10v13zM9 8h2v9H9zm4 0h2v9h-2z"/></svg>`,
+            close:
+                `<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M18.4 4L12 10.4L5.6 4L4 5.6L10.4 12L4 18.4L5.6 20L12 13.6L18.4 20L20 18.4L13.6 12L20 5.6L18.4 4Z"/></svg>`,
+            pin:
+                `<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z"/></svg>`,
+            mobile:
+                `<svg viewBox="0 0 24 24" width="10" height="10" fill="currentColor"><path d="M15.5 1h-8C6.12 1 5 2.12 5 3.5v17C5 21.88 6.12 23 7.5 23h8c1.38 0 2.5-1.12 2.5-2.5v-17C18 2.12 16.88 1 15.5 1zm-4 21c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm4.5-4H7V4h9v14z"/></svg>`
         };
 
-        // ---------- CSS Styles ----------
         api.addStyle(`
-            /* Root Folders Wrapper */
+            /* Root wrapper anchored below Discord's top nav items */
             .bdf-folders-root {
                 display: flex;
                 flex-direction: column;
+                width: 100%;
                 margin: 0;
                 padding: 0;
-                width: 100%;
                 box-sizing: border-box;
+                contain: layout style;
             }
 
-            /* Folder Block */
             .bdf-folder-block {
                 display: flex;
                 flex-direction: column;
@@ -231,30 +216,33 @@
                 position: relative;
             }
 
-            /* Folder Header - Native Discord Category Aesthetic */
+            /* Theme-aware folder header (adapts to Christmas ImGui, Celestial ImGui, and native Discord) */
             .bdf-folder-header {
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
                 height: 32px;
                 padding: 0 8px 0 6px;
-                margin: 6px 8px 2px 8px;
-                border-radius: 4px;
+                margin: 5px 8px 2px 8px;
+                border-radius: var(--radius-sm, 4px);
+                border: 1px solid transparent;
                 cursor: pointer;
                 user-select: none;
-                transition: background 0.15s ease, color 0.15s ease;
                 position: relative;
                 box-sizing: border-box;
                 background: transparent;
-                border: none;
+                transition: background 0.14s ease, border-color 0.14s ease;
             }
             .bdf-folder-header:hover {
-                background: var(--background-modifier-hover, rgba(255, 255, 255, 0.04));
+                background: var(--background-modifier-hover, rgba(255, 255, 255, 0.05));
+                border-color: var(--border-faint, transparent);
+            }
+            [data-bc-xmas="on"] .bdf-folder-header:hover {
+                border-color: var(--border-subtle, #1c2635);
             }
             .bdf-folder-header.bdf-drop-hover {
-                background: rgba(88, 101, 242, 0.15) !important;
-                border-radius: 4px;
-                box-shadow: inset 0 0 0 1px #5865f2;
+                background: color-mix(in srgb, var(--brand-500, #e86472) 18%, transparent) !important;
+                border-color: var(--brand-500, #e86472) !important;
             }
 
             .bdf-left {
@@ -270,8 +258,8 @@
                 justify-content: center;
                 width: 14px;
                 height: 14px;
-                color: var(--channels-default, #949ba4);
-                transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), color 0.15s ease;
+                color: var(--channels-default, #7c8ea6);
+                transition: transform 0.18s cubic-bezier(0.4, 0, 0.2, 1), color 0.14s ease;
                 flex-shrink: 0;
             }
             .bdf-chevron svg {
@@ -283,7 +271,7 @@
                 transform: rotate(-90deg);
             }
             .bdf-folder-header:hover .bdf-chevron {
-                color: var(--interactive-hover, #dbdee1);
+                color: var(--interactive-hover, #f1f6ff);
             }
             .bdf-icon-wrap {
                 display: inline-flex;
@@ -298,44 +286,40 @@
                 height: 14px;
             }
             .bdf-name {
-                font-family: var(--font-primary), "gg sans", "Noto Sans", sans-serif !important;
+                font-family: var(--font-primary, "gg sans", "Noto Sans", sans-serif) !important;
                 font-size: 12px !important;
                 font-weight: 700 !important;
                 text-transform: uppercase !important;
-                letter-spacing: 0.02em !important;
-                color: var(--channels-default, #949ba4) !important;
+                letter-spacing: 0.03em !important;
+                color: var(--channels-default, #7c8ea6) !important;
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
-                transition: color 0.15s ease;
+                transition: color 0.14s ease;
             }
             .bdf-folder-header:hover .bdf-name {
-                color: var(--interactive-hover, #dbdee1) !important;
+                color: var(--interactive-hover, #f1f6ff) !important;
             }
             .bdf-badge {
+                font-family: var(--font-primary, "gg sans", sans-serif);
                 font-size: 10px;
                 font-weight: 700;
-                background: var(--background-modifier-active, rgba(255, 255, 255, 0.08));
-                color: var(--text-muted, #949ba4);
+                background: var(--background-surface-higher, rgba(255, 255, 255, 0.07));
+                border: 1px solid var(--border-faint, transparent);
+                color: var(--text-muted, #687a92);
                 padding: 1px 6px;
                 border-radius: 8px;
                 flex-shrink: 0;
                 margin-left: 2px;
             }
             .bdf-unread-dot {
-                width: 8px;
-                height: 8px;
+                width: 7px;
+                height: 7px;
                 border-radius: 50%;
-                background: #f23f42;
-                box-shadow: 0 0 6px rgba(242, 63, 66, 0.7);
+                background: var(--status-danger, var(--brand-500, #e86472));
+                box-shadow: 0 0 6px color-mix(in srgb, var(--status-danger, #e86472) 70%, transparent);
                 flex-shrink: 0;
-                margin-left: auto;
-                margin-right: 4px;
-                animation: bdfPulse 1.8s infinite ease-in-out;
-            }
-            @keyframes bdfPulse {
-                0%, 100% { transform: scale(1); opacity: 1; }
-                50% { transform: scale(1.25); opacity: 0.75; }
+                margin-left: 4px;
             }
 
             .bdf-actions {
@@ -343,39 +327,40 @@
                 align-items: center;
                 gap: 2px;
                 opacity: 0;
-                transition: opacity 0.15s ease;
+                transition: opacity 0.12s ease;
                 flex-shrink: 0;
             }
-            .bdf-folder-header:hover .bdf-actions {
+            .bdf-folder-header:hover .bdf-actions,
+            .bdf-folder-header:focus-within .bdf-actions {
                 opacity: 1;
             }
             .bdf-btn-action {
                 background: transparent;
                 border: none;
-                color: var(--channels-default, #949ba4);
+                color: var(--channels-default, #7c8ea6);
                 cursor: pointer;
                 padding: 3px;
-                border-radius: 4px;
+                border-radius: var(--radius-xs, 4px);
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
                 transition: color 0.12s ease, background 0.12s ease;
             }
             .bdf-btn-action:hover {
-                color: var(--interactive-active, #ffffff);
+                color: var(--interactive-active, #f1f6ff);
                 background: var(--background-modifier-hover, rgba(255, 255, 255, 0.08));
             }
             .bdf-btn-action:disabled {
-                opacity: 0.28;
+                opacity: 0.25;
                 cursor: default;
                 pointer-events: none;
             }
             .bdf-btn-action.bdf-action-ungroup:hover {
-                color: #f23f42;
-                background: rgba(242, 63, 66, 0.15);
+                color: var(--status-danger, #f0757c);
+                background: color-mix(in srgb, var(--status-danger, #f0757c) 15%, transparent);
             }
 
-            /* Folder Items Container with Tree Spine */
+            /* Folder tree spine + member items */
             .bdf-folder-items {
                 display: flex;
                 flex-direction: column;
@@ -389,41 +374,37 @@
                 position: absolute;
                 left: 17px;
                 top: 2px;
-                bottom: 8px;
+                bottom: 10px;
                 width: 2px;
-                background: color-mix(in srgb, var(--bdf-folder-color, #5865f2) 35%, rgba(255, 255, 255, 0.08));
+                background: color-mix(in srgb, var(--bdf-folder-color, var(--brand-500, #e86472)) 42%, var(--border-subtle, rgba(255, 255, 255, 0.08)));
                 border-radius: 1px;
                 pointer-events: none;
             }
-            .bdf-folder-header.bdf-collapsed + .bdf-folder-items {
-                display: none;
-            }
 
-            /* Native Discord DM Item Styling */
+            /* Shared DM Row Style (Folder members & Unfiled DMs) */
             .bdf-dm-item {
                 display: flex;
                 align-items: center;
                 height: 44px;
                 padding: 0 8px;
                 margin: 1px 8px 1px 4px;
-                border-radius: 4px;
+                border-radius: var(--radius-sm, 4px);
                 cursor: pointer;
                 user-select: none;
                 position: relative;
                 box-sizing: border-box;
                 background: transparent;
-                transition: background 0.12s ease;
+                transition: background 0.1s ease;
                 text-decoration: none;
                 color: inherit;
+                contain: layout style;
             }
             .bdf-dm-item:hover {
-                background: var(--background-modifier-hover, rgba(255, 255, 255, 0.04));
+                background: var(--background-modifier-hover, rgba(255, 255, 255, 0.05));
             }
             .bdf-dm-item.bdf-selected {
-                background: var(--background-modifier-selected, rgba(255, 255, 255, 0.08)) !important;
+                background: var(--background-modifier-selected, rgba(232, 100, 114, 0.16)) !important;
             }
-
-            /* Subtle horizontal branch connecting from tree spine */
             .bdf-dm-item::before {
                 content: "";
                 position: absolute;
@@ -431,9 +412,24 @@
                 top: 21px;
                 width: 8px;
                 height: 2px;
-                background: color-mix(in srgb, var(--bdf-item-color, #5865f2) 35%, rgba(255, 255, 255, 0.08));
+                background: color-mix(in srgb, var(--bdf-item-color, var(--brand-500, #e86472)) 42%, var(--border-subtle, rgba(255, 255, 255, 0.08)));
                 border-radius: 1px;
                 pointer-events: none;
+            }
+
+            .bdf-unfiled-list {
+                display: flex;
+                flex-direction: column;
+                width: 100%;
+                margin: 2px 0 8px 0;
+                padding: 0;
+                box-sizing: border-box;
+            }
+            .bdf-unfiled-list .bdf-dm-item {
+                margin: 1px 8px;
+            }
+            .bdf-unfiled-list .bdf-dm-item::before {
+                display: none;
             }
 
             /* Avatar & Status Indicator */
@@ -450,7 +446,7 @@
                 height: 32px;
                 border-radius: 50%;
                 object-fit: cover;
-                background: #2b2d31;
+                background: var(--background-surface-highest, #131b27);
                 display: block;
             }
             .bdf-dm-status-dot {
@@ -460,37 +456,36 @@
                 width: 10px;
                 height: 10px;
                 border-radius: 50%;
-                border: 2px solid var(--background-base-lower, var(--background-secondary, #0c0c0c));
+                border: 2px solid var(--background-base-lower, var(--background-secondary, #080c12));
                 box-sizing: content-box;
                 display: flex;
                 align-items: center;
                 justify-content: center;
                 pointer-events: none;
             }
-            .bdf-status-online { background: #23a55a; }
-            .bdf-status-idle { background: #f0b232; }
-            .bdf-status-dnd { background: #f23f43; }
-            .bdf-status-offline { background: #80848e; }
+            .bdf-status-online { background: var(--status-positive, #67d691); }
+            .bdf-status-idle { background: var(--status-warning, #f4ca6c); }
+            .bdf-status-dnd { background: var(--status-danger, #f0757c); }
+            .bdf-status-offline { background: var(--text-muted, #687a92); }
             .bdf-dm-status-dot.bdf-status-mobile {
                 width: 11px;
                 height: 13px;
                 border-radius: 3px;
-                background: var(--background-base-lower, var(--background-secondary, #0c0c0c));
-                color: #23a55a;
+                background: var(--background-base-lower, var(--background-secondary, #080c12));
+                color: var(--status-positive, #67d691);
                 border-width: 1.5px;
             }
-
             .bdf-dnd-minus {
                 width: 6px;
                 height: 2px;
-                background: var(--background-base-lower, var(--background-secondary, #0c0c0c));
+                background: var(--background-base-lower, var(--background-secondary, #080c12));
                 border-radius: 1px;
             }
             .bdf-idle-moon {
                 width: 4px;
                 height: 4px;
                 border-radius: 50%;
-                box-shadow: 2px -1px 0 0 var(--background-base-lower, var(--background-secondary, #0c0c0c));
+                box-shadow: 2px -1px 0 0 var(--background-base-lower, var(--background-secondary, #080c12));
                 transform: translate(-1px, 1px);
             }
 
@@ -509,34 +504,32 @@
                 width: 100%;
                 overflow: hidden;
             }
-            .bdf-dm-subtext {
-                font-family: var(--font-primary), "gg sans", "Noto Sans", sans-serif;
-                font-size: 12px;
-                line-height: 15px;
-                color: var(--channels-default, #949ba4);
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
-            }
-            /* Exact 100% Native Discord Font */
             .bdf-dm-name {
-                font-family: var(--font-primary), "gg sans", "Noto Sans", sans-serif !important;
+                font-family: var(--font-primary, "gg sans", "Noto Sans", sans-serif) !important;
                 font-size: 16px !important;
                 font-weight: 500 !important;
                 line-height: 20px !important;
-                letter-spacing: normal !important;
-                color: var(--channels-default, #949ba4) !important;
+                color: var(--channels-default, #7c8ea6) !important;
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
             }
             .bdf-dm-item:hover .bdf-dm-name {
-                color: var(--interactive-hover, #dbdee1) !important;
+                color: var(--interactive-hover, #f1f6ff) !important;
             }
             .bdf-dm-item.bdf-selected .bdf-dm-name,
             .bdf-dm-item.bdf-unread .bdf-dm-name {
-                color: var(--interactive-active, #ffffff) !important;
+                color: var(--interactive-active, #f1f6ff) !important;
                 font-weight: 600 !important;
+            }
+            .bdf-dm-subtext {
+                font-family: var(--font-primary, "gg sans", "Noto Sans", sans-serif);
+                font-size: 12px;
+                line-height: 15px;
+                color: var(--text-muted, #687a92);
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
             }
 
             .bdf-clan-tag {
@@ -544,19 +537,20 @@
                 align-items: center;
                 margin-left: 6px;
                 padding: 1px 4px;
-                border-radius: 4px;
-                background: rgba(255, 255, 255, 0.08);
-                color: #b5bac1;
+                border-radius: var(--radius-xs, 4px);
+                background: var(--background-surface-higher, rgba(255, 255, 255, 0.08));
+                border: 1px solid var(--border-faint, transparent);
+                color: var(--header-secondary, #b6c5d9);
                 font-size: 10px;
                 font-weight: 700;
-                font-family: var(--font-primary), "gg sans", sans-serif;
+                font-family: var(--font-primary, "gg sans", sans-serif);
                 letter-spacing: 0.2px;
                 flex-shrink: 0;
             }
-
             .bdf-mention-badge {
-                background: #f23f43;
-                color: #ffffff;
+                background: var(--status-danger, var(--brand-500, #e86472));
+                color: var(--button-filled-brand-text, #ffffff);
+                font-family: var(--font-primary, "gg sans", sans-serif);
                 font-size: 11px;
                 font-weight: 700;
                 min-width: 16px;
@@ -570,17 +564,15 @@
                 flex-shrink: 0;
                 box-sizing: border-box;
             }
-
             .bdf-dm-pin {
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
-                color: var(--channels-default, #949ba4);
-                opacity: 0.72;
+                color: var(--icon-muted, var(--channels-default, #7c8ea6));
+                opacity: 0.78;
                 margin-left: 6px;
                 flex-shrink: 0;
             }
-
             .bdf-btn-remove-dm {
                 display: none;
                 align-items: center;
@@ -590,56 +582,42 @@
                 border-radius: 50%;
                 background: transparent;
                 border: none;
-                color: var(--text-muted, #949ba4);
+                color: var(--text-muted, #687a92);
                 cursor: pointer;
                 padding: 0;
                 margin-left: 6px;
                 flex-shrink: 0;
-                transition: color 0.12s, background 0.12s;
+                transition: color 0.12s ease, background 0.12s ease;
             }
             .bdf-dm-item:hover .bdf-btn-remove-dm {
                 display: inline-flex;
             }
             .bdf-btn-remove-dm:hover {
-                color: var(--interactive-active, #ffffff);
-                background: rgba(255, 255, 255, 0.12);
+                color: var(--interactive-active, #f1f6ff);
+                background: var(--background-modifier-hover, rgba(255, 255, 255, 0.12));
             }
 
-            /* Unfiled DMs rendered seamlessly below folders */
-            .bdf-unfiled-list {
-                display: flex;
-                flex-direction: column;
-                width: 100%;
-                margin: 2px 0 8px 0;
-                padding: 0;
-                box-sizing: border-box;
-            }
-            .bdf-unfiled-list .bdf-dm-item {
-                margin: 1px 8px;
-            }
-            .bdf-unfiled-list .bdf-dm-item::before {
-                display: none;
-            }
             .bdf-load-more {
-                margin: 6px 12px 10px;
+                margin: 6px 10px 10px;
                 padding: 7px 10px;
-                border-radius: 4px;
-                border: 1px solid var(--border-subtle, #202020);
-                background: var(--background-modifier-hover, rgba(255, 255, 255, 0.04));
-                color: var(--channels-default, #949ba4);
-                font-family: var(--font-primary), "gg sans", sans-serif;
+                border-radius: var(--radius-sm, 4px);
+                border: 1px solid var(--border-subtle, #1c2635);
+                background: var(--background-surface-high, rgba(255, 255, 255, 0.04));
+                color: var(--channels-default, #7c8ea6);
+                font-family: var(--font-primary, "gg sans", sans-serif);
                 font-size: 12px;
                 font-weight: 600;
                 text-align: center;
                 cursor: pointer;
-                transition: background 0.12s ease, color 0.12s ease;
+                transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
             }
             .bdf-load-more:hover {
-                background: var(--background-modifier-active, rgba(255, 255, 255, 0.08));
-                color: var(--interactive-active, #ffffff);
+                background: var(--background-modifier-hover, rgba(255, 255, 255, 0.08));
+                color: var(--interactive-active, #f1f6ff);
+                border-color: var(--border-normal, #253447);
             }
 
-            /* Prevent Discord's virtualizer spacers from leaving giant gaps or jumping when scrolled */
+            /* Virtualizer-safe ul management */
             ul.bdf-managed-ul {
                 height: auto !important;
                 min-height: var(--bdf-ul-min-h, 0px) !important;
@@ -650,25 +628,26 @@
                 display: none !important;
             }
 
-            /* Drag & Drop Visuals */
+            /* Drag & Drop Visuals (compositor-accelerated) */
             .bdf-drag-ghost {
                 position: fixed;
+                left: 0;
+                top: 0;
                 pointer-events: none;
                 z-index: 99999;
                 display: flex;
                 align-items: center;
                 gap: 8px;
                 padding: 6px 12px;
-                background: var(--background-floating, #141414);
-                border: 1px solid var(--brand-500, #9dbfea);
-                border-radius: 6px;
+                background: var(--background-floating, #101722);
+                border: 1px solid var(--brand-500, #e86472);
+                border-radius: var(--radius-md, 6px);
                 box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
-                color: var(--header-primary, #f2f3f5);
+                color: var(--header-primary, #f1f6ff);
                 font-size: 13px;
-                font-family: var(--font-primary), "gg sans", sans-serif;
+                font-family: var(--font-primary, "gg sans", sans-serif);
                 font-weight: 600;
-                transform: translate(14px, 14px);
-                backdrop-filter: blur(8px);
+                will-change: transform;
             }
             .bdf-drag-ghost img {
                 width: 22px;
@@ -682,9 +661,9 @@
             }
             .bdf-drop-combine {
                 position: relative;
-                background: rgba(157, 191, 234, 0.14) !important;
-                border-radius: 4px;
-                box-shadow: inset 0 0 0 1px var(--brand-500, #9dbfea) !important;
+                background: color-mix(in srgb, var(--brand-500, #e86472) 15%, transparent) !important;
+                border-radius: var(--radius-sm, 4px);
+                box-shadow: inset 0 0 0 1px var(--brand-500, #e86472) !important;
             }
             .bdf-drop-combine::after {
                 content: attr(data-bdf-drop-label);
@@ -692,38 +671,101 @@
                 right: 8px;
                 top: 50%;
                 transform: translateY(-50%);
+                font-family: var(--font-primary, "gg sans", sans-serif);
                 font-size: 10px;
                 font-weight: 700;
-                color: var(--brand-500, #9dbfea);
-                background: var(--background-floating, #141414);
-                border: 1px solid var(--border-subtle, #202020);
+                color: var(--brand-500, #e86472);
+                background: var(--background-floating, #101722);
+                border: 1px solid var(--border-subtle, #1c2635);
                 padding: 2px 6px;
-                border-radius: 4px;
+                border-radius: var(--radius-xs, 4px);
                 pointer-events: none;
             }
             .bdf-insert-indicator {
-                position: absolute;
-                left: 8px;
-                right: 8px;
+                position: fixed;
                 height: 2px;
-                background: var(--brand-500, #9dbfea);
-                box-shadow: 0 0 6px var(--brand-500, #9dbfea);
+                background: var(--brand-500, #e86472);
+                box-shadow: 0 0 6px var(--brand-500, #e86472);
                 border-radius: 2px;
                 pointer-events: none;
-                z-index: 100;
+                z-index: 99998;
             }
 
-            /* Customization Modal */
+            /* Quick "Add to folder" Context Menu (100% theme-aware) */
+            .bdf-ctxmenu {
+                position: fixed;
+                z-index: 100001;
+                min-width: 210px;
+                max-height: 340px;
+                overflow-y: auto;
+                padding: 6px;
+                border-radius: var(--radius-lg, 8px);
+                background: var(--background-floating, #101722);
+                border: 1px solid var(--border-subtle, #1c2635);
+                box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+                font-family: var(--font-primary, "gg sans", "Noto Sans", sans-serif);
+                font-size: 13px;
+                font-weight: 500;
+                color: var(--text-normal, #c7d4e6);
+            }
+            .bdf-ctxmenu-head {
+                padding: 4px 8px 6px;
+                font-size: 10.5px;
+                font-weight: 700;
+                letter-spacing: 0.05em;
+                color: var(--brand-500, #e86472);
+                text-transform: uppercase;
+            }
+            .bdf-ctxmenu-empty {
+                padding: 6px 8px;
+                color: var(--text-muted, #687a92);
+                font-size: 12px;
+            }
+            .bdf-ctxmenu-row {
+                display: flex;
+                align-items: center;
+                gap: 9px;
+                padding: 7px 8px;
+                border-radius: var(--radius-xs, 4px);
+                cursor: pointer;
+                transition: background 0.1s ease;
+            }
+            .bdf-ctxmenu-row:hover {
+                background: var(--background-modifier-hover, rgba(155, 208, 255, 0.08));
+                color: var(--interactive-hover, #f1f6ff);
+            }
+            .bdf-ctxmenu-dot {
+                width: 9px;
+                height: 9px;
+                border-radius: 3px;
+                flex: none;
+            }
+            .bdf-ctxmenu-label {
+                flex: 1;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+            .bdf-ctxmenu-check {
+                color: var(--brand-500, #e86472);
+                font-weight: 700;
+            }
+            .bdf-ctxmenu-sep {
+                height: 1px;
+                margin: 5px 4px;
+                background: var(--border-subtle, #1c2635);
+            }
+
+            /* Edit Folder Modal (100% theme-aware) */
             .bdf-modal-backdrop {
                 position: fixed;
-                top: 0; left: 0; right: 0; bottom: 0;
+                inset: 0;
                 background: rgba(0, 0, 0, 0.72);
-                backdrop-filter: blur(4px);
-                z-index: 10000;
+                z-index: 100000;
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                animation: bdfFadeIn 0.15s ease;
+                animation: bdfFadeIn 0.12s ease;
             }
             @keyframes bdfFadeIn {
                 from { opacity: 0; }
@@ -732,34 +774,34 @@
             .bdf-modal {
                 width: 420px;
                 max-width: 90vw;
-                background: var(--modal-background, var(--background-primary, #0f0f0f));
-                border-radius: 8px;
-                border: 1px solid var(--border-subtle, #202020);
-                box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
+                background: var(--modal-background, var(--background-primary, #0b1018));
+                border-radius: var(--radius-lg, 8px);
+                border: 1px solid var(--border-normal, #253447);
+                box-shadow: 0 18px 48px rgba(0, 0, 0, 0.68);
                 display: flex;
                 flex-direction: column;
                 overflow: hidden;
-                animation: bdfPop 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
+                animation: bdfPop 0.14s cubic-bezier(0.22, 1, 0.36, 1);
             }
             @keyframes bdfPop {
-                from { transform: scale(0.94); opacity: 0; }
+                from { transform: scale(0.95); opacity: 0; }
                 to { transform: scale(1); opacity: 1; }
             }
             .bdf-modal-header {
-                padding: 16px 18px 12px 18px;
+                padding: 15px 18px 12px;
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
-                border-bottom: 1px solid var(--border-subtle, #202020);
+                border-bottom: 1px solid var(--border-subtle, #1c2635);
             }
             .bdf-modal-title {
-                font-size: 16px;
+                font-size: 15px;
                 font-weight: 700;
-                color: var(--header-primary, #f2f3f5);
+                color: var(--header-primary, #f1f6ff);
                 display: flex;
                 align-items: center;
                 gap: 8px;
-                font-family: var(--font-primary), "gg sans", sans-serif;
+                font-family: var(--font-primary, "gg sans", sans-serif);
             }
             .bdf-modal-title svg {
                 width: 18px;
@@ -768,52 +810,52 @@
             .bdf-btn-close {
                 background: transparent;
                 border: none;
-                color: var(--text-muted, #949ba4);
+                color: var(--text-muted, #687a92);
                 cursor: pointer;
                 padding: 4px;
-                border-radius: 4px;
+                border-radius: var(--radius-xs, 4px);
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                transition: color 0.12s, background 0.12s;
+                transition: color 0.12s ease, background 0.12s ease;
             }
             .bdf-btn-close:hover {
-                color: var(--interactive-active, #ffffff);
+                color: var(--interactive-active, #f1f6ff);
                 background: var(--background-modifier-hover, rgba(255, 255, 255, 0.08));
             }
             .bdf-modal-body {
                 padding: 18px;
                 display: flex;
                 flex-direction: column;
-                gap: 16px;
+                gap: 15px;
             }
             .bdf-field {
                 display: flex;
                 flex-direction: column;
-                gap: 8px;
+                gap: 7px;
             }
             .bdf-label {
                 font-size: 11px;
                 font-weight: 700;
-                color: var(--header-secondary, #b5bac1);
+                color: var(--header-secondary, #b6c5d9);
                 text-transform: uppercase;
                 letter-spacing: 0.04em;
-                font-family: var(--font-primary), "gg sans", sans-serif;
+                font-family: var(--font-primary, "gg sans", sans-serif);
             }
             .bdf-input-name {
-                background: var(--input-background, var(--background-tertiary, #181818));
-                border: 1px solid var(--border-subtle, #202020);
-                border-radius: 4px;
+                background: var(--input-background, var(--background-tertiary, #131b27));
+                border: 1px solid var(--border-subtle, #1c2635);
+                border-radius: var(--radius-xs, 4px);
                 padding: 9px 11px;
                 font-size: 14px;
-                color: var(--text-normal, #f2f3f5);
-                font-family: var(--font-primary), "gg sans", sans-serif;
+                color: var(--text-strong, #f1f6ff);
+                font-family: var(--font-primary, "gg sans", sans-serif);
                 outline: none;
-                transition: border-color 0.15s ease, box-shadow 0.15s ease;
+                transition: border-color 0.14s ease, box-shadow 0.14s ease;
             }
             .bdf-input-name:focus {
-                border-color: var(--brand-500, #5865f2);
-                box-shadow: 0 0 0 2px rgba(88, 101, 242, 0.25);
+                border-color: var(--brand-500, #e86472);
+                box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand-500, #e86472) 25%, transparent);
             }
             .bdf-color-grid {
                 display: grid;
@@ -821,12 +863,11 @@
                 gap: 8px;
             }
             .bdf-color-swatch {
-                height: 34px;
-                border-radius: 6px;
+                height: 32px;
+                border-radius: var(--radius-md, 6px);
                 border: 2px solid transparent;
                 cursor: pointer;
-                position: relative;
-                transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+                transition: transform 0.1s ease, border-color 0.1s ease;
             }
             .bdf-color-swatch:hover {
                 transform: scale(1.05);
@@ -840,43 +881,43 @@
                 display: flex;
                 align-items: center;
                 gap: 10px;
-                margin-top: 4px;
-                background: var(--input-background, var(--background-tertiary, #181818));
+                margin-top: 2px;
+                background: var(--input-background, var(--background-tertiary, #131b27));
                 padding: 7px 11px;
-                border-radius: 4px;
-                border: 1px solid var(--border-subtle, #202020);
+                border-radius: var(--radius-xs, 4px);
+                border: 1px solid var(--border-subtle, #1c2635);
             }
             .bdf-color-picker-input {
                 width: 28px;
                 height: 28px;
                 border: none;
-                border-radius: 4px;
+                border-radius: var(--radius-xs, 4px);
                 cursor: pointer;
                 background: transparent;
                 padding: 0;
             }
             .bdf-hex-display {
-                font-family: monospace;
+                font-family: var(--font-code, monospace);
                 font-size: 13px;
                 font-weight: 700;
-                color: var(--text-normal, #dbdee1);
+                color: var(--text-normal, #c7d4e6);
             }
             .bdf-modal-footer {
-                padding: 12px 18px 16px 18px;
+                padding: 12px 18px 15px;
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
-                background: var(--modal-footer-background, var(--background-secondary, #0c0c0c));
-                border-top: 1px solid var(--border-subtle, #202020);
+                background: var(--modal-footer-background, var(--background-secondary, #080c12));
+                border-top: 1px solid var(--border-subtle, #1c2635);
             }
             .bdf-btn {
                 padding: 7px 16px;
-                border-radius: 4px;
+                border-radius: var(--radius-xs, 4px);
                 font-size: 13px;
                 font-weight: 600;
                 cursor: pointer;
                 border: none;
-                font-family: var(--font-primary), "gg sans", sans-serif;
+                font-family: var(--font-primary, "gg sans", sans-serif);
                 transition: background 0.12s ease, transform 0.1s ease;
             }
             .bdf-btn:active {
@@ -884,30 +925,30 @@
             }
             .bdf-btn-cancel {
                 background: transparent;
-                color: var(--text-normal, #dbdee1);
+                color: var(--text-normal, #c7d4e6);
             }
             .bdf-btn-cancel:hover {
                 text-decoration: underline;
             }
             .bdf-btn-ungroup {
-                background: rgba(242, 63, 66, 0.14);
-                color: #f23f42;
-                border: 1px solid rgba(242, 63, 66, 0.3);
+                background: color-mix(in srgb, var(--status-danger, #f0757c) 14%, transparent);
+                color: var(--status-danger, #f0757c);
+                border: 1px solid color-mix(in srgb, var(--status-danger, #f0757c) 32%, transparent);
             }
             .bdf-btn-ungroup:hover {
-                background: #f23f42;
+                background: var(--status-danger, #f0757c);
                 color: #ffffff;
             }
             .bdf-btn-save {
-                background: #5865f2;
-                color: #ffffff;
+                background: var(--button-filled-brand-background, var(--brand-500, #e86472));
+                color: var(--button-filled-brand-text, #ffffff);
             }
             .bdf-btn-save:hover {
-                background: #4752c4;
+                background: var(--button-filled-brand-background-hover, var(--brand-560, #f27e8a));
             }
         `);
 
-        // ---------- Discord Flux Stores + React Fiber Data Layer ----------
+        // ==================== Discord Flux Stores & Data Helpers ====================
         const stores = {
             channels: null,
             privateSort: null,
@@ -918,8 +959,6 @@
             selected: null,
             pinned: null
         };
-        let navUtils = null;
-        let storesWired = false;
 
         function wireStore(st, fn) {
             if (!st || st.__bdf_wired || typeof st.addChangeListener !== "function") return;
@@ -934,11 +973,11 @@
         }
 
         function resolveStores() {
-            const getS = (name, props, pred) => {
+            const getS = (name, props) => {
                 let s = null;
                 try { if (api.stores && api.stores.get) s = api.stores.get(name); } catch { }
-                if (!s && props && api.webpack) {
-                    try { s = api.webpack.findByProps(props, pred); } catch { }
+                if (!s && Array.isArray(props) && api.webpack && api.webpack.findByProps) {
+                    try { s = api.webpack.findByProps(props, ...props); } catch { }
                 }
                 return s || null;
             };
@@ -957,25 +996,46 @@
                 try { navUtils = api.webpack.findByProps(["transitionTo", "replaceWith"], "transitionTo") || null; } catch { }
             }
 
-            if (!storesWired && (stores.presence || stores.channels || stores.privateSort)) {
+            if (!storesWired && (stores.channels || stores.privateSort || stores.presence)) {
                 storesWired = true;
-                wireStore(stores.channels, () => scheduleReconcile(200));
-                wireStore(stores.privateSort, () => scheduleReconcile(150));
+                wireStore(stores.channels, () => scheduleReconcile(160));
+                wireStore(stores.privateSort, () => scheduleReconcile(120));
                 wireStore(stores.selected, () => syncSelectionOnly());
+                wireStore(stores.pinned, () => scheduleReconcile(160));
                 wireStore(stores.users, () => scheduleSlowReconcile());
                 wireStore(stores.presence, () => scheduleSlowReconcile());
                 wireStore(stores.readState, () => scheduleSlowReconcile());
                 wireStore(stores.relationship, () => scheduleSlowReconcile());
-                wireStore(stores.pinned, () => scheduleReconcile(200));
             }
         }
         resolveStores();
 
-        function updateDynamicHidingStyles() {
-            // Kept as a no-op hook for saveState() compatibility; .bdf-managed-ul handles hiding Discord's virtualized rows.
+        function getDMNav() {
+            return document.querySelector('nav[class*="privateChannels_"], nav[aria-label*="Private Channels"], nav[aria-label*="Bezpośrednie"]');
         }
 
-        // ---------- Extract Channels & Live Status from React Fiber (only when Flux stores are unavailable) ----------
+        function getDMListUl() {
+            const nav = getDMNav();
+            return nav ? (nav.querySelector('ul[class*="content_"]') || nav.querySelector("ul")) : null;
+        }
+
+        function getChannelIdFromHref(href) {
+            if (!href) return null;
+            const m = /\/channels\/@me\/(\d+)/.exec(href);
+            return m ? m[1] : null;
+        }
+
+        function getActiveChannelId() {
+            try {
+                if (stores.selected && stores.selected.getChannelId) {
+                    const id = stores.selected.getChannelId();
+                    if (id) return String(id);
+                }
+            } catch { }
+            const m = /\/channels\/@me\/(\d+)/.exec(window.location.pathname || "");
+            return m ? m[1] : "";
+        }
+
         function extractChannelsFromFiber(ul) {
             if (stores.channels && stores.privateSort && stores.presence) return;
             try {
@@ -983,39 +1043,34 @@
                 const key = Object.keys(ul).find(k => k.startsWith("__reactFiber$") || k.startsWith("__reactInternalInstance$"));
                 let cur = key ? ul[key] : null;
                 while (cur) {
-                    const props = cur.memoizedProps;
-                    if (props) {
-                        if (props.channels && typeof props.channels === "object") {
-                            Object.keys(props.channels).forEach(id => {
-                                cachedChannels[id] = props.channels[id];
-                            });
+                    const p = cur.memoizedProps;
+                    if (p) {
+                        if (p.channels && typeof p.channels === "object") {
+                            for (const id of Object.keys(p.channels)) cachedChannels[id] = p.channels[id];
                         }
-                        if (Array.isArray(props.privateChannelIds) && props.privateChannelIds.length > 0) {
-                            cachedFiberOrder = props.privateChannelIds.map(String);
+                        if (Array.isArray(p.privateChannelIds) && p.privateChannelIds.length > 0) {
+                            cachedFiberOrder = p.privateChannelIds.map(String);
                         }
-                        if (props.channels && Array.isArray(props.privateChannelIds)) break;
+                        if (p.channels && Array.isArray(p.privateChannelIds)) break;
                     }
                     cur = cur.return;
                 }
-
                 if (!stores.presence) {
-                    const renderedLis = ul.querySelectorAll('li:has(a[href*="/channels/@me/"])');
-                    for (const li of renderedLis) {
+                    for (const li of ul.querySelectorAll('li:has(a[href*="/channels/@me/"])')) {
                         const a = li.querySelector('a[href*="/channels/@me/"]');
-                        const chId = getChannelIdFromHref(a ? a.getAttribute("href") : null);
+                        const chId = getChannelIdFromHref(a && a.getAttribute("href"));
                         if (!chId) continue;
-
-                        const lKey = Object.keys(li).find(k => k.startsWith("__reactFiber$"));
-                        let lCur = lKey ? li[lKey] : null;
-                        while (lCur) {
-                            if (lCur.memoizedProps && lCur.memoizedProps.status) {
+                        const lk = Object.keys(li).find(k => k.startsWith("__reactFiber$"));
+                        let lc = lk ? li[lk] : null;
+                        while (lc) {
+                            if (lc.memoizedProps && lc.memoizedProps.status) {
                                 cachedStatus[chId] = {
-                                    status: String(lCur.memoizedProps.status).toLowerCase(),
-                                    isMobile: !!lCur.memoizedProps.isMobile
+                                    status: String(lc.memoizedProps.status).toLowerCase(),
+                                    isMobile: !!lc.memoizedProps.isMobile
                                 };
                                 break;
                             }
-                            lCur = lCur.return;
+                            lc = lc.return;
                         }
                     }
                 }
@@ -1026,7 +1081,7 @@
             resolveStores();
             const seen = new Set();
             const out = [];
-            const pushId = (id) => {
+            const push = (id) => {
                 if (!id) return;
                 const s = String(id);
                 if (!/^\d+$/.test(s) || seen.has(s)) return;
@@ -1035,43 +1090,44 @@
             };
 
             try {
-                if (stores.privateSort && typeof stores.privateSort.getPrivateChannelIds === "function") {
+                if (stores.privateSort && stores.privateSort.getPrivateChannelIds) {
                     const ids = stores.privateSort.getPrivateChannelIds();
-                    if (Array.isArray(ids)) ids.forEach(pushId);
+                    if (Array.isArray(ids)) ids.forEach(push);
                 }
             } catch { }
 
-            try {
-                if (out.length === 0 && stores.channels && typeof stores.channels.getSortedPrivateChannels === "function") {
-                    const chs = stores.channels.getSortedPrivateChannels();
-                    if (Array.isArray(chs)) chs.forEach(c => pushId(c && c.id));
-                }
-            } catch { }
-
-            if (out.length === 0 && cachedFiberOrder.length > 0) {
-                cachedFiberOrder.forEach(pushId);
+            if (out.length === 0) {
+                try {
+                    if (stores.channels && stores.channels.getSortedPrivateChannels) {
+                        const chs = stores.channels.getSortedPrivateChannels();
+                        if (Array.isArray(chs)) chs.forEach(c => push(c && c.id));
+                    }
+                } catch { }
             }
 
-            try {
-                if (out.length === 0 && stores.channels && typeof stores.channels.getMutablePrivateChannels === "function") {
-                    const map = stores.channels.getMutablePrivateChannels() || {};
-                    const extra = Object.values(map).sort((a, b) => {
-                        const la = a && a.lastMessageId ? BigInt(a.lastMessageId) : 0n;
-                        const lb = b && b.lastMessageId ? BigInt(b.lastMessageId) : 0n;
-                        return lb > la ? 1 : (lb < la ? -1 : 0);
-                    });
-                    extra.forEach(c => pushId(c && c.id));
-                }
-            } catch { }
-
-            if (out.length === 0 && ul) {
-                ul.querySelectorAll('a[href*="/channels/@me/"]').forEach(a => {
-                    pushId(getChannelIdFromHref(a.getAttribute("href")));
-                });
+            if (out.length === 0 && cachedFiberOrder.length > 0) {
+                cachedFiberOrder.forEach(push);
             }
 
             if (out.length === 0) {
-                Object.keys(cachedChannels).forEach(pushId);
+                try {
+                    if (stores.channels && stores.channels.getMutablePrivateChannels) {
+                        const map = stores.channels.getMutablePrivateChannels() || {};
+                        Object.values(map).sort((a, b) => {
+                            const la = a && a.lastMessageId ? BigInt(a.lastMessageId) : 0n;
+                            const lb = b && b.lastMessageId ? BigInt(b.lastMessageId) : 0n;
+                            return lb > la ? 1 : (lb < la ? -1 : 0);
+                        }).forEach(c => push(c && c.id));
+                    }
+                } catch { }
+            }
+
+            if (out.length === 0 && ul) {
+                ul.querySelectorAll('a[href*="/channels/@me/"]').forEach(a => push(getChannelIdFromHref(a.getAttribute("href"))));
+            }
+
+            if (out.length === 0) {
+                Object.keys(cachedChannels).forEach(push);
             }
 
             return out;
@@ -1108,10 +1164,23 @@
             return "";
         }
 
+        function isChannelUnreadFast(chId, ul) {
+            try {
+                if (stores.readState) {
+                    if (stores.readState.getMentionCount && stores.readState.getMentionCount(chId) > 0) return true;
+                    if (stores.readState.hasUnread && stores.readState.hasUnread(chId)) return true;
+                }
+            } catch { }
+            if (ul) {
+                const a = ul.querySelector(`a[href*="/channels/@me/${chId}"]`);
+                const li = a && (a.closest("li") || a.parentElement);
+                if (li && li.querySelector('[class*="badge_"], [class*="numberBadge_"], [class*="unread_"]')) return true;
+            }
+            return false;
+        }
+
         function getChannelInfo(channelId) {
             channelId = String(channelId);
-            resolveStores();
-
             let ch = null;
             try { if (stores.channels && stores.channels.getChannel) ch = stores.channels.getChannel(channelId); } catch { }
             if (!ch) ch = cachedChannels[channelId];
@@ -1141,7 +1210,7 @@
                     const avatar = ch.icon
                         ? `https://cdn.discordapp.com/channel-icons/${ch.id}/${ch.icon}.webp?size=64`
                         : "https://cdn.discordapp.com/embed/avatars/1.png";
-                    return { id: channelId, name, avatar, status: "none", isMobile: false, clan: null, subtext: recIds.length ? `${recIds.length + 1} Members` : "", unreadCount, hasUnread, isPinned, isGroup: true };
+                    return { id: channelId, name, avatar, status: "none", isMobile: false, clan: "", subtext: recIds.length ? `${recIds.length + 1} Members` : "", unreadCount, hasUnread, isPinned, isGroup: true };
                 }
 
                 const uid = recIds[0] || (rawRecs[0] && rawRecs[0].id);
@@ -1155,7 +1224,8 @@
                 const avatar = (user && user.avatar)
                     ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.webp?size=64`
                     : getDefaultAvatar(uid, user);
-                const clan = (user && (user.clan || user.primaryGuild || user.primary_guild)) || null;
+                const clanObj = user && (user.clan || user.primaryGuild || user.primary_guild);
+                const clan = (clanObj && clanObj.tag) ? String(clanObj.tag) : "";
 
                 let status = fallbackStatus.status;
                 let isMobile = fallbackStatus.isMobile;
@@ -1166,30 +1236,47 @@
                     }
                 } catch { }
 
-                const subtext = formatActivityText(uid);
-                return { id: channelId, name, avatar, status, isMobile, clan, subtext, unreadCount, hasUnread, isPinned, isGroup: false };
+                return { id: channelId, name, avatar, status, isMobile, clan, subtext: formatActivityText(uid), unreadCount, hasUnread, isPinned, isGroup: false };
             }
 
-            // Fallback from DOM if previously rendered
             const a = document.querySelector(`a[href*="/channels/@me/${channelId}"]`);
             if (a) {
                 const nameEl = a.querySelector('[class*="name_"], [class*="channelName_"], [class*="username_"]');
                 const img = a.querySelector('img[class*="avatar_"], img');
-                const name = (nameEl ? nameEl.innerText || nameEl.textContent : "").trim() || "Direct Message";
-                const avatar = img ? img.src : "https://cdn.discordapp.com/embed/avatars/0.png";
-                return { id: channelId, name, avatar, status: fallbackStatus.status, isMobile: fallbackStatus.isMobile, clan: null, subtext: "", unreadCount, hasUnread, isPinned, isGroup: false };
+                return {
+                    id: channelId,
+                    name: (nameEl ? nameEl.textContent : "").trim() || "Direct Message",
+                    avatar: img ? img.src : "https://cdn.discordapp.com/embed/avatars/0.png",
+                    status: fallbackStatus.status,
+                    isMobile: fallbackStatus.isMobile,
+                    clan: "",
+                    subtext: "",
+                    unreadCount,
+                    hasUnread,
+                    isPinned,
+                    isGroup: false
+                };
             }
 
-            return { id: channelId, name: "Direct Message", avatar: "https://cdn.discordapp.com/embed/avatars/0.png", status: "offline", isMobile: false, clan: null, subtext: "", unreadCount, hasUnread, isPinned, isGroup: false };
+            return { id: channelId, name: "Direct Message", avatar: "https://cdn.discordapp.com/embed/avatars/0.png", status: "offline", isMobile: false, clan: "", subtext: "", unreadCount, hasUnread, isPinned, isGroup: false };
         }
 
-        // ---------- Customization Modal Dialog ----------
+        // ==================== Modal Dialog ====================
+        function closeFolderModal() {
+            if (activeModalBackdrop) {
+                const b = activeModalBackdrop;
+                activeModalBackdrop = null;
+                b.remove();
+            }
+        }
+
         function showFolderModal(folder, isNew = false) {
+            closeFolderModal();
             const backdrop = document.createElement("div");
             backdrop.className = "bdf-modal-backdrop";
+            activeModalBackdrop = backdrop;
 
-            let curColor = folder.color || "#f0b232";
-
+            let curColor = folder.color || "#e86472";
             backdrop.innerHTML = `
                 <div class="bdf-modal">
                     <div class="bdf-modal-header">
@@ -1197,25 +1284,25 @@
                             ${ICONS.folder(curColor)}
                             <span>${isNew ? "Create DM Folder" : "Edit DM Folder"}</span>
                         </div>
-                        <button type="button" class="bdf-btn-close">${ICONS.close}</button>
+                        <button type="button" class="bdf-btn-close" aria-label="Close">${ICONS.close}</button>
                     </div>
                     <div class="bdf-modal-body">
                         <div class="bdf-field">
                             <label class="bdf-label">Folder Name</label>
-                            <input type="text" class="bdf-input-name" placeholder="e.g. Friends, Work, Gaming..." value="${(folder.name || "Folder").replace(/"/g, '&quot;')}" maxlength="32">
+                            <input type="text" class="bdf-input-name" placeholder="e.g. Friends, Work, Gaming..." maxlength="32">
                         </div>
                         <div class="bdf-field">
                             <label class="bdf-label">Folder Color</label>
                             <div class="bdf-color-grid"></div>
                             <div class="bdf-custom-color-row">
-                                <input type="color" class="bdf-color-picker-input" value="${curColor}">
-                                <span class="bdf-hex-display">${curColor.toUpperCase()}</span>
+                                <input type="color" class="bdf-color-picker-input">
+                                <span class="bdf-hex-display"></span>
                             </div>
                         </div>
                     </div>
                     <div class="bdf-modal-footer">
                         ${!isNew ? `<button type="button" class="bdf-btn bdf-btn-ungroup">Ungroup</button>` : `<div></div>`}
-                        <div style="display: flex; gap: 8px;">
+                        <div style="display:flex;gap:8px;">
                             <button type="button" class="bdf-btn bdf-btn-cancel">Cancel</button>
                             <button type="button" class="bdf-btn bdf-btn-save">Save</button>
                         </div>
@@ -1232,18 +1319,26 @@
             const hexDisplay = modal.querySelector(".bdf-hex-display");
             const titleIcon = modal.querySelector(".bdf-modal-title .bdf-icon-svg");
 
+            inputName.value = folder.name || "Folder";
+            colorPicker.value = /^#[0-9a-f]{6}$/i.test(curColor) ? curColor : "#e86472";
+            hexDisplay.textContent = curColor.toUpperCase();
+            hexDisplay.style.color = curColor;
+
             function updateColor(hex) {
                 curColor = hex;
-                colorPicker.value = hex;
+                colorPicker.value = /^#[0-9a-f]{6}$/i.test(hex) ? hex : "#e86472";
                 hexDisplay.textContent = hex.toUpperCase();
                 hexDisplay.style.color = hex;
-                if (titleIcon) titleIcon.setAttribute("fill", hex);
-                grid.querySelectorAll(".bdf-color-swatch").forEach(sw => {
+                if (titleIcon) {
+                    titleIcon.style.fill = hex;
+                    titleIcon.style.filter = `drop-shadow(0 0 4px ${hex}55)`;
+                }
+                for (const sw of grid.children) {
                     sw.classList.toggle("bdf-selected", sw.getAttribute("data-hex").toLowerCase() === hex.toLowerCase());
-                });
+                }
             }
 
-            PRESET_COLORS.forEach(c => {
+            for (const c of PRESET_COLORS) {
                 const sw = document.createElement("button");
                 sw.type = "button";
                 sw.className = "bdf-color-swatch" + (c.hex.toLowerCase() === curColor.toLowerCase() ? " bdf-selected" : "");
@@ -1252,176 +1347,141 @@
                 sw.title = c.name;
                 sw.addEventListener("click", () => updateColor(c.hex));
                 grid.appendChild(sw);
-            });
-
-            colorPicker.addEventListener("input", (e) => updateColor(e.target.value));
-
-            function close() {
-                backdrop.style.opacity = "0";
-                setTimeout(() => backdrop.remove(), 150);
             }
 
-            modal.querySelector(".bdf-btn-close").addEventListener("click", close);
-            modal.querySelector(".bdf-btn-cancel").addEventListener("click", close);
-            backdrop.addEventListener("click", (e) => {
-                if (e.target === backdrop) close();
-            });
+            colorPicker.addEventListener("input", (e) => updateColor(e.target.value));
+            modal.querySelector(".bdf-btn-close").addEventListener("click", closeFolderModal);
+            modal.querySelector(".bdf-btn-cancel").addEventListener("click", closeFolderModal);
+            backdrop.addEventListener("click", (e) => { if (e.target === backdrop) closeFolderModal(); });
 
             const ungroupBtn = modal.querySelector(".bdf-btn-ungroup");
             if (ungroupBtn) {
                 ungroupBtn.addEventListener("click", () => {
-                    const idx = state.folders.findIndex(f => f.id === folder.id);
-                    if (idx !== -1) {
-                        state.folders.splice(idx, 1);
-                        saveState();
-                        reconcileFolders();
-                    }
-                    close();
+                    state.folders = state.folders.filter(f => f.id !== folder.id);
+                    saveState();
+                    render();
+                    closeFolderModal();
                 });
             }
 
             function handleSave() {
-                const finalName = inputName.value.trim() || "Folder";
-                folder.name = finalName;
+                folder.name = inputName.value.trim() || "Folder";
                 folder.color = curColor;
                 saveState();
-                reconcileFolders();
-                close();
+                render();
+                closeFolderModal();
             }
 
             modal.querySelector(".bdf-btn-save").addEventListener("click", handleSave);
             inputName.addEventListener("keydown", (e) => {
                 if (e.key === "Enter") handleSave();
-                if (e.key === "Escape") close();
+                if (e.key === "Escape") closeFolderModal();
             });
 
-            setTimeout(() => {
-                inputName.focus();
-                inputName.select();
-            }, 50);
+            setTimeout(() => { inputName.focus(); inputName.select(); }, 30);
         }
 
-        // ---------- DOM Helper: Find Sidebar & DMs ----------
-        function getDMNav() {
-            return document.querySelector('nav[class*="privateChannels_"], nav[aria-label*="Private Channels"], nav[aria-label*="Bezpośrednie"]');
-        }
+        // ==================== Keyed DOM Node Builders (Zero innerHTML Churn) ====================
+        const DM_TEMPLATE = (() => {
+            const el = document.createElement("div");
+            el.className = "bdf-dm-item";
 
-        function getDMListUl() {
-            const nav = getDMNav();
-            if (!nav) return null;
-            return nav.querySelector('ul[class*="content_"]') || nav.querySelector('ul');
-        }
-
-        function getChannelIdFromHref(href) {
-            if (!href) return null;
-            const m = href.match(/\/channels\/@me\/(\d+)/);
-            return m ? m[1] : null;
-        }
-
-        function esc(s) {
-            return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({
-                "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-            }[c]));
-        }
-
-        function createDMItemEl(chId, ul, folder, activeChId) {
-            const info = getChannelInfo(chId);
-            const itemEl = document.createElement("div");
-            const isSelected = !!activeChId && String(chId) === String(activeChId);
-            const isUnread = !isSelected && (info.hasUnread || info.unreadCount > 0);
-
-            itemEl.className = "bdf-dm-item" +
-                (folder ? "" : " bdf-unfiled") +
-                (isSelected ? " bdf-selected" : "") +
-                (isUnread ? " bdf-unread" : "");
-            itemEl.setAttribute("data-channel-id", chId);
-            if (folder) {
-                itemEl.setAttribute("data-folder-id", folder.id);
-                itemEl.style.setProperty("--bdf-item-color", folder.color);
-                itemEl.style.setProperty("--bdf-item-glow", folder.color + "44");
-            }
-
-            // Status indicator (including mobile phone badge)
-            let statusHtml = "";
-            if (!info.isGroup && info.status !== "none") {
-                const isMobOnline = info.isMobile && info.status === "online";
-                let statusInner = "";
-                let statusCls = "bdf-status-" + (info.status || "offline");
-                if (isMobOnline) {
-                    statusCls = "bdf-status-mobile";
-                    statusInner = ICONS.mobile;
-                } else if (info.status === "dnd") {
-                    statusInner = '<span class="bdf-dnd-minus"></span>';
-                } else if (info.status === "idle") {
-                    statusInner = '<span class="bdf-idle-moon"></span>';
+            const avWrap = document.createElement("div");
+            avWrap.className = "bdf-dm-avatar-wrap";
+            const img = document.createElement("img");
+            img.className = "bdf-dm-avatar";
+            img.draggable = false;
+            img.loading = "lazy";
+            img.onerror = function () {
+                if (this.src !== "https://cdn.discordapp.com/embed/avatars/0.png") {
+                    this.src = "https://cdn.discordapp.com/embed/avatars/0.png";
                 }
-                const statusTitle = (info.status || "offline").toUpperCase() + (isMobOnline ? " (MOBILE)" : "");
-                statusHtml = `<span class="bdf-dm-status-dot ${statusCls}" title="${esc(statusTitle)}">${statusInner}</span>`;
+            };
+            const dot = document.createElement("span");
+            dot.className = "bdf-dm-status-dot";
+            avWrap.append(img, dot);
+
+            const main = document.createElement("div");
+            main.className = "bdf-dm-main";
+            const textWrap = document.createElement("div");
+            textWrap.className = "bdf-dm-text-wrap";
+            const nameEl = document.createElement("span");
+            nameEl.className = "bdf-dm-name";
+            const clanEl = document.createElement("span");
+            clanEl.className = "bdf-clan-tag";
+            clanEl.style.display = "none";
+            textWrap.append(nameEl, clanEl);
+            const subEl = document.createElement("div");
+            subEl.className = "bdf-dm-subtext";
+            subEl.style.display = "none";
+            main.append(textWrap, subEl);
+
+            const pinEl = document.createElement("span");
+            pinEl.className = "bdf-dm-pin";
+            pinEl.title = "Pinned";
+            pinEl.innerHTML = ICONS.pin;
+            pinEl.style.display = "none";
+
+            const mentionEl = document.createElement("span");
+            mentionEl.className = "bdf-mention-badge";
+            mentionEl.style.display = "none";
+
+            const removeBtn = document.createElement("button");
+            removeBtn.type = "button";
+            removeBtn.className = "bdf-btn-remove-dm";
+            removeBtn.title = "Remove from folder";
+            removeBtn.setAttribute("aria-label", "Remove from folder");
+            removeBtn.innerHTML = ICONS.close;
+            removeBtn.style.display = "none";
+
+            el.append(avWrap, main, pinEl, mentionEl, removeBtn);
+            return el;
+        })();
+
+        function navigateToDM(chId) {
+            syncSelectionOnly(chId);
+            const ul = getDMListUl();
+            const nativeA = ul && ul.querySelector(`a[href*="/channels/@me/${chId}"]`);
+            if (nativeA) {
+                nativeA.click();
+            } else if (navUtils && typeof navUtils.transitionTo === "function") {
+                navUtils.transitionTo(`/channels/@me/${chId}`);
+            } else {
+                history.pushState(null, "", `/channels/@me/${chId}`);
+                window.dispatchEvent(new PopStateEvent("popstate"));
             }
+        }
 
-            const clanHtml = (info.clan && info.clan.tag)
-                ? `<span class="bdf-clan-tag">${esc(info.clan.tag)}</span>`
-                : "";
-            const subtextHtml = info.subtext
-                ? `<div class="bdf-dm-subtext" title="${esc(info.subtext)}">${esc(info.subtext)}</div>`
-                : "";
-            const pinHtml = (!folder && info.isPinned)
-                ? `<span class="bdf-dm-pin" title="Pinned">${ICONS.pin}</span>`
-                : "";
-            const mentionHtml = info.unreadCount > 0
-                ? `<span class="bdf-mention-badge">${info.unreadCount > 99 ? "99+" : info.unreadCount}</span>`
-                : "";
+        function getOrCreateDMNode(chId) {
+            chId = String(chId);
+            let rec = dmNodes.get(chId);
+            if (rec) return rec;
 
-            itemEl.innerHTML = `
-                <div class="bdf-dm-avatar-wrap">
-                    <img src="${esc(info.avatar)}" class="bdf-dm-avatar" draggable="false" loading="lazy" onerror="this.src='https://cdn.discordapp.com/embed/avatars/0.png'">
-                    ${statusHtml}
-                </div>
-                <div class="bdf-dm-main">
-                    <div class="bdf-dm-text-wrap">
-                        <span class="bdf-dm-name" title="${esc(info.name)}">${esc(info.name)}</span>
-                        ${clanHtml}
-                    </div>
-                    ${subtextHtml}
-                </div>
-                ${pinHtml}
-                ${mentionHtml}
-            `;
+            const el = DM_TEMPLATE.cloneNode(true);
+            el.setAttribute("data-channel-id", chId);
 
-            if (folder) {
-                const removeBtn = document.createElement("button");
-                removeBtn.type = "button";
-                removeBtn.className = "bdf-btn-remove-dm";
-                removeBtn.title = "Remove from folder";
-                removeBtn.setAttribute("aria-label", "Remove from folder");
-                removeBtn.innerHTML = ICONS.close;
-                removeBtn.addEventListener("click", (e) => {
-                    e.stopPropagation();
-                    folder.channelIds = (folder.channelIds || []).filter(id => id !== chId);
-                    saveState();
-                    reconcileFolders();
-                });
-                itemEl.appendChild(removeBtn);
-            }
+            const avWrap = el.children[0];
+            const img = avWrap.children[0];
+            const dot = avWrap.children[1];
+            const main = el.children[1];
+            const textWrap = main.children[0];
+            const nameEl = textWrap.children[0];
+            const clanEl = textWrap.children[1];
+            const subEl = main.children[1];
+            const pinEl = el.children[2];
+            const mentionEl = el.children[3];
+            const removeBtn = el.children[4];
 
-            itemEl.addEventListener("click", () => {
+            rec = { el, img, dot, nameEl, clanEl, subEl, pinEl, mentionEl, removeBtn, folderId: null, prev: {} };
+
+            el.addEventListener("click", () => {
                 if (justDragged) return;
-                syncSelectionOnly(chId);
-                const liveUl = getDMListUl() || ul;
-                const nativeA = liveUl && liveUl.querySelector(`a[href*="/channels/@me/${chId}"]`);
-                if (nativeA) {
-                    nativeA.click();
-                } else if (navUtils && typeof navUtils.transitionTo === "function") {
-                    navUtils.transitionTo(`/channels/@me/${chId}`);
-                } else {
-                    history.pushState(null, "", `/channels/@me/${chId}`);
-                    window.dispatchEvent(new PopStateEvent("popstate"));
-                }
+                navigateToDM(chId);
             });
 
-            itemEl.addEventListener("contextmenu", (e) => {
-                const liveUl = getDMListUl() || ul;
-                const nativeA = liveUl && liveUl.querySelector(`a[href*="/channels/@me/${chId}"]`);
+            el.addEventListener("contextmenu", (e) => {
+                const ul = getDMListUl();
+                const nativeA = ul && ul.querySelector(`a[href*="/channels/@me/${chId}"]`);
                 if (nativeA) {
                     e.preventDefault();
                     nativeA.dispatchEvent(new MouseEvent("contextmenu", {
@@ -1431,102 +1491,324 @@
                         clientX: e.clientX,
                         clientY: e.clientY
                     }));
+                } else if (!e.shiftKey && !e.ctrlKey && !e.altKey) {
+                    e.preventDefault();
+                    openFolderMenu(chId, e.clientX, e.clientY);
                 }
             });
 
-            return { el: itemEl, info, isUnread };
+            removeBtn.addEventListener("click", (e) => {
+                e.stopPropagation();
+                if (!rec.folderId) return;
+                const f = findFolderById(rec.folderId);
+                if (f) {
+                    f.channelIds = f.channelIds.filter(id => id !== chId);
+                    saveState();
+                    render();
+                }
+            });
+
+            dmNodes.set(chId, rec);
+            return rec;
         }
 
-        function getActiveChannelId() {
-            try {
-                if (stores.selected && stores.selected.getChannelId) {
-                    const id = stores.selected.getChannelId();
-                    if (id) return String(id);
+        function updateDMNode(chId, folder, activeChId) {
+            const rec = getOrCreateDMNode(chId);
+            const info = getChannelInfo(chId);
+            const isSelected = !!activeChId && chId === activeChId;
+            const isUnread = !isSelected && (info.hasUnread || info.unreadCount > 0);
+            const fId = folder ? folder.id : null;
+            const p = rec.prev;
+
+            rec.folderId = fId;
+            if (p.fId !== fId || p.color !== (folder && folder.color)) {
+                p.fId = fId;
+                p.color = folder ? folder.color : "";
+                if (folder) {
+                    rec.el.setAttribute("data-folder-id", folder.id);
+                    rec.el.classList.remove("bdf-unfiled");
+                    rec.el.style.setProperty("--bdf-item-color", folder.color);
+                    rec.removeBtn.style.display = "";
+                } else {
+                    rec.el.removeAttribute("data-folder-id");
+                    rec.el.classList.add("bdf-unfiled");
+                    rec.el.style.removeProperty("--bdf-item-color");
+                    rec.removeBtn.style.display = "none";
                 }
-            } catch { }
-            const m = (window.location.pathname || "").match(/\/channels\/@me\/(\d+)/);
-            return m ? m[1] : "";
+            }
+
+            if (p.selected !== isSelected) {
+                p.selected = isSelected;
+                rec.el.classList.toggle("bdf-selected", isSelected);
+            }
+            if (p.unread !== isUnread) {
+                p.unread = isUnread;
+                rec.el.classList.toggle("bdf-unread", isUnread);
+            }
+            if (p.avatar !== info.avatar) {
+                p.avatar = info.avatar;
+                rec.img.src = info.avatar;
+            }
+            if (p.name !== info.name) {
+                p.name = info.name;
+                rec.nameEl.textContent = info.name;
+                rec.nameEl.title = info.name;
+            }
+            if (p.clan !== info.clan) {
+                p.clan = info.clan;
+                if (info.clan) {
+                    rec.clanEl.textContent = info.clan;
+                    rec.clanEl.style.display = "";
+                } else {
+                    rec.clanEl.style.display = "none";
+                }
+            }
+            if (p.subtext !== info.subtext) {
+                p.subtext = info.subtext;
+                if (info.subtext) {
+                    rec.subEl.textContent = info.subtext;
+                    rec.subEl.title = info.subtext;
+                    rec.subEl.style.display = "";
+                } else {
+                    rec.subEl.style.display = "none";
+                }
+            }
+
+            const showPin = !folder && info.isPinned;
+            if (p.pin !== showPin) {
+                p.pin = showPin;
+                rec.pinEl.style.display = showPin ? "" : "none";
+            }
+
+            if (p.mentions !== info.unreadCount) {
+                p.mentions = info.unreadCount;
+                if (info.unreadCount > 0) {
+                    rec.mentionEl.textContent = info.unreadCount > 99 ? "99+" : String(info.unreadCount);
+                    rec.mentionEl.style.display = "";
+                } else {
+                    rec.mentionEl.style.display = "none";
+                }
+            }
+
+            const statusKey = (info.isGroup || info.status === "none")
+                ? "none"
+                : `${info.status}:${info.isMobile && info.status === "online" ? 1 : 0}`;
+            if (p.statusKey !== statusKey) {
+                p.statusKey = statusKey;
+                if (statusKey === "none") {
+                    rec.dot.style.display = "none";
+                } else {
+                    rec.dot.style.display = "";
+                    const isMob = info.isMobile && info.status === "online";
+                    rec.dot.className = "bdf-dm-status-dot " + (isMob ? "bdf-status-mobile" : "bdf-status-" + info.status);
+                    rec.dot.title = info.status.toUpperCase() + (isMob ? " (MOBILE)" : "");
+                    if (isMob) {
+                        rec.dot.innerHTML = ICONS.mobile;
+                    } else if (info.status === "dnd") {
+                        rec.dot.innerHTML = '<span class="bdf-dnd-minus"></span>';
+                    } else if (info.status === "idle") {
+                        rec.dot.innerHTML = '<span class="bdf-idle-moon"></span>';
+                    } else {
+                        rec.dot.innerHTML = "";
+                    }
+                }
+            }
+
+            return { el: rec.el, isUnread };
+        }
+
+        function getOrCreateFolderNode(folderId) {
+            let rec = folderNodes.get(folderId);
+            if (rec) return rec;
+
+            const block = document.createElement("div");
+            block.className = "bdf-folder-block";
+            block.setAttribute("data-folder-id", folderId);
+
+            const header = document.createElement("div");
+            header.className = "bdf-folder-header";
+            header.setAttribute("data-folder-id", folderId);
+
+            const left = document.createElement("div");
+            left.className = "bdf-left";
+            const chevron = document.createElement("span");
+            chevron.className = "bdf-chevron";
+            chevron.innerHTML = ICONS.chevron;
+            const iconWrap = document.createElement("span");
+            iconWrap.className = "bdf-icon-wrap";
+            iconWrap.innerHTML = ICONS.folder("#9bd0ff");
+            const nameEl = document.createElement("span");
+            nameEl.className = "bdf-name";
+            const badgeEl = document.createElement("span");
+            badgeEl.className = "bdf-badge";
+            const unreadDot = document.createElement("span");
+            unreadDot.className = "bdf-unread-dot";
+            unreadDot.title = "New message in folder!";
+            unreadDot.style.display = "none";
+            left.append(chevron, iconWrap, nameEl, badgeEl, unreadDot);
+
+            const actions = document.createElement("div");
+            actions.className = "bdf-actions";
+
+            const mkBtn = (cls, title, svgHtml) => {
+                const b = document.createElement("button");
+                b.type = "button";
+                b.className = "bdf-btn-action " + cls;
+                b.title = title;
+                b.innerHTML = svgHtml;
+                return b;
+            };
+            const upBtn = mkBtn("bdf-action-up", "Move folder up", ICONS.arrowUp);
+            const downBtn = mkBtn("bdf-action-down", "Move folder down", ICONS.arrowDown);
+            const editBtn = mkBtn("bdf-action-edit", "Edit folder (name / color)", ICONS.settings);
+            const ungroupBtn = mkBtn("bdf-action-ungroup", "Ungroup folder", ICONS.trash);
+            actions.append(upBtn, downBtn, editBtn, ungroupBtn);
+
+            header.append(left, actions);
+
+            const itemsWrap = document.createElement("div");
+            itemsWrap.className = "bdf-folder-items";
+
+            block.append(header, itemsWrap);
+
+            rec = {
+                block, header, iconWrap, nameEl, badgeEl, unreadDot,
+                upBtn, downBtn, itemsWrap, prev: {}
+            };
+
+            const getF = () => findFolderById(folderId);
+
+            header.addEventListener("click", (e) => {
+                if (justDragged || e.target.closest(".bdf-actions")) return;
+                const f = getF();
+                if (!f) return;
+                f.collapsed = !f.collapsed;
+                saveState();
+                render();
+            });
+            header.addEventListener("contextmenu", (e) => {
+                e.preventDefault();
+                const f = getF();
+                if (f) showFolderModal(f, false);
+            });
+            header.addEventListener("dblclick", (e) => {
+                e.preventDefault();
+                const f = getF();
+                if (f) showFolderModal(f, false);
+            });
+
+            upBtn.addEventListener("click", (e) => { e.stopPropagation(); moveFolder(folderId, -1); });
+            downBtn.addEventListener("click", (e) => { e.stopPropagation(); moveFolder(folderId, 1); });
+            editBtn.addEventListener("click", (e) => { e.stopPropagation(); const f = getF(); if (f) showFolderModal(f, false); });
+            ungroupBtn.addEventListener("click", (e) => {
+                e.stopPropagation();
+                state.folders = state.folders.filter(f => f.id !== folderId);
+                saveState();
+                render();
+            });
+
+            folderNodes.set(folderId, rec);
+            return rec;
+        }
+
+        function moveFolder(folderId, delta) {
+            const visible = state.folders.filter(f => f.channelIds && f.channelIds.length > 0);
+            const visIdx = visible.findIndex(f => f.id === folderId);
+            const targetIdx = visIdx + delta;
+            if (visIdx === -1 || targetIdx < 0 || targetIdx >= visible.length) return;
+            const aIdx = state.folders.indexOf(visible[visIdx]);
+            const bIdx = state.folders.indexOf(visible[targetIdx]);
+            if (aIdx === -1 || bIdx === -1) return;
+            const tmp = state.folders[aIdx];
+            state.folders[aIdx] = state.folders[bIdx];
+            state.folders[bIdx] = tmp;
+            saveState();
+            render();
+        }
+
+        function syncChildrenOrder(parent, desiredEls) {
+            for (let i = 0; i < desiredEls.length; i++) {
+                const want = desiredEls[i];
+                const cur = parent.children[i];
+                if (cur !== want) {
+                    parent.insertBefore(want, cur || null);
+                }
+            }
+            while (parent.children.length > desiredEls.length) {
+                parent.lastElementChild.remove();
+            }
         }
 
         function syncSelectionOnly(forcedChId) {
             const rootContainer = document.getElementById("bdf-folders-container");
             if (!rootContainer) return;
             const activeChId = forcedChId ? String(forcedChId) : getActiveChannelId();
-            const prev = rootContainer.querySelectorAll(".bdf-dm-item.bdf-selected");
-            prev.forEach(el => {
-                if (el.getAttribute("data-channel-id") !== activeChId) el.classList.remove("bdf-selected");
-            });
+            for (const el of rootContainer.querySelectorAll(".bdf-dm-item.bdf-selected")) {
+                const id = el.getAttribute("data-channel-id");
+                if (id !== activeChId) {
+                    el.classList.remove("bdf-selected");
+                    const rec = dmNodes.get(id);
+                    if (rec) rec.prev.selected = false;
+                }
+            }
             if (activeChId) {
-                const next = rootContainer.querySelectorAll(`.bdf-dm-item[data-channel-id="${activeChId}"]`);
-                next.forEach(el => {
-                    el.classList.add("bdf-selected");
-                    el.classList.remove("bdf-unread");
+                const rec = dmNodes.get(activeChId);
+                if (rec && rec.el.isConnected) {
+                    rec.el.classList.add("bdf-selected");
+                    rec.el.classList.remove("bdf-unread");
+                    rec.prev.selected = true;
+                    rec.prev.unread = false;
+                }
+            }
+        }
+
+        // ==================== Scroll Paging for Unfiled DMs ====================
+        let loadMoreBtn = null;
+        function getLoadMoreBtn(remaining) {
+            if (!loadMoreBtn) {
+                loadMoreBtn = document.createElement("button");
+                loadMoreBtn.type = "button";
+                loadMoreBtn.className = "bdf-load-more";
+                loadMoreBtn.addEventListener("click", (e) => {
+                    e.stopPropagation();
+                    appendMoreUnfiled(50);
                 });
             }
+            loadMoreBtn.textContent = `Show more (${remaining} more)`;
+            return loadMoreBtn;
         }
 
-        function isChannelUnreadFast(chId, ul) {
-            try {
-                if (stores.readState) {
-                    if (stores.readState.getMentionCount && stores.readState.getMentionCount(chId) > 0) return true;
-                    if (stores.readState.hasUnread && stores.readState.hasUnread(chId)) return true;
-                }
-            } catch { }
-            if (ul) {
-                const nativeA = ul.querySelector(`a[href*="/channels/@me/${chId}"]`);
-                const nativeLi = nativeA && (nativeA.closest("li") || nativeA.parentElement);
-                if (nativeLi && nativeLi.querySelector('[class*="badge_"], [class*="numberBadge_"], [class*="unread_"]')) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        function appendMoreUnfiled(step = 50) {
-            const unfiledContainer = document.getElementById("bdf-unfiled-section");
-            const ul = getDMListUl();
-            if (!unfiledContainer || !ul || unfiledLimit >= lastUnfiledIds.length) return;
-            const start = unfiledLimit;
-            const end = Math.min(lastUnfiledIds.length, start + step);
-            unfiledLimit = end;
+        function appendMoreUnfiled(step = 40) {
+            const unfiledSection = document.getElementById("bdf-unfiled-section");
+            if (!unfiledSection || unfiledLimit >= lastUnfiledIds.length) return;
+            const prevLimit = unfiledLimit;
+            unfiledLimit = Math.min(lastUnfiledIds.length, prevLimit + step);
             const activeChId = getActiveChannelId();
-            const oldBtn = unfiledContainer.querySelector(".bdf-load-more");
-            if (oldBtn) oldBtn.remove();
-            const frag = document.createDocumentFragment();
-            for (let i = start; i < end; i++) {
-                frag.appendChild(createDMItemEl(lastUnfiledIds[i], ul, null, activeChId).el);
-            }
-            if (end < lastUnfiledIds.length) {
-                frag.appendChild(makeLoadMoreBtn(lastUnfiledIds.length - end));
-            }
-            unfiledContainer.appendChild(frag);
-        }
+            if (loadMoreBtn && loadMoreBtn.parentElement === unfiledSection) loadMoreBtn.remove();
 
-        function makeLoadMoreBtn(remaining) {
-            const btn = document.createElement("button");
-            btn.type = "button";
-            btn.className = "bdf-load-more";
-            btn.textContent = `Show more (${remaining} more)`;
-            btn.addEventListener("click", (e) => {
-                e.stopPropagation();
-                appendMoreUnfiled(60);
-            });
-            return btn;
+            const frag = document.createDocumentFragment();
+            for (let i = prevLimit; i < unfiledLimit; i++) {
+                frag.appendChild(updateDMNode(lastUnfiledIds[i], null, activeChId).el);
+            }
+            if (unfiledLimit < lastUnfiledIds.length) {
+                frag.appendChild(getLoadMoreBtn(lastUnfiledIds.length - unfiledLimit));
+            }
+            unfiledSection.appendChild(frag);
         }
 
         function ensureScrollPaging(scroller) {
             if (!scroller || scroller.__bdf_scroll_paging) return;
             scroller.__bdf_scroll_paging = true;
             scroller.addEventListener("scroll", () => {
-                if (!running || unfiledLimit >= lastUnfiledTotal) return;
+                if (!running || unfiledLimit >= lastUnfiledIds.length) return;
                 if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 450) {
-                    appendMoreUnfiled(50);
+                    appendMoreUnfiled(40);
                 }
             }, { passive: true });
         }
 
-        // ---------- Reconcile Folders + Windowed Unfiled DM List (Virtualizer-safe & Fast) ----------
-        function reconcileFolders() {
+        // ==================== Main Incremental Render (0-Lag Keyed Reuse) ====================
+        function render() {
             if (!running) return;
             try {
                 const ul = getDMListUl();
@@ -1539,30 +1821,25 @@
                 resolveStores();
                 extractChannelsFromFiber(ul);
 
-                if (!state.folders || state.folders.length === 0) {
+                if (state.folders.length === 0) {
                     const reloaded = loadState();
-                    if (reloaded.folders && reloaded.folders.length > 0) {
-                        state = reloaded;
-                    }
+                    if (reloaded.folders.length > 0) state = reloaded;
                 }
 
-                const visibleFolders = (state.folders || []).filter(f => f.channelIds && f.channelIds.length > 0);
+                const visibleFolders = state.folders.filter(f => f.channelIds && f.channelIds.length > 0);
                 let rootContainer = host.querySelector("#bdf-folders-container") || document.getElementById("bdf-folders-container");
 
-                // If there are zero folders, hand full control back to native Discord
+                // Zero folders: return full control to Discord's native virtualized list
                 if (visibleFolders.length === 0) {
                     ul.classList.remove("bdf-managed-ul");
                     ul.style.removeProperty("--bdf-ul-min-h");
-                    lastRenderSig = "";
                     lastUnfiledIds = [];
-                    lastUnfiledTotal = 0;
                     if (rootContainer) rootContainer.remove();
                     return;
                 }
 
-                // Measure Friends + Direct Messages top section height cleanly without layout thrashing
                 ul.classList.add("bdf-managed-ul");
-                const headerAnchor = ul.querySelector('[class*="privateChannelsHeaderContainer"]') || ul.querySelector('h2');
+                const headerAnchor = ul.querySelector('[class*="privateChannelsHeaderContainer"]') || ul.querySelector("h2");
                 if (headerAnchor && headerAnchor.isConnected) {
                     const childCount = ul.children.length;
                     if (lastTopHeight === 0 || childCount !== lastUlChildCount) {
@@ -1581,228 +1858,155 @@
                     rootContainer = document.createElement("div");
                     rootContainer.id = "bdf-folders-container";
                     rootContainer.className = "bdf-folders-root";
-                    lastRenderSig = "";
                 }
-
-                // Anchor directly after ul inside ul.parentElement (outside React's ListThin reconciliation!)
                 if (rootContainer.parentElement !== host || ul.nextElementSibling !== rootContainer) {
                     host.insertBefore(rootContainer, ul.nextSibling);
                 }
 
+                let unfiledSection = rootContainer.querySelector("#bdf-unfiled-section");
+                if (!unfiledSection) {
+                    unfiledSection = document.createElement("div");
+                    unfiledSection.id = "bdf-unfiled-section";
+                    unfiledSection.className = "bdf-unfiled-list";
+                }
+
                 const activeChId = getActiveChannelId();
-
                 const folderedSet = new Set();
-                visibleFolders.forEach(f => f.channelIds.forEach(id => folderedSet.add(String(id))));
-                const allDMIds = getAllDMChannelIds(ul);
-                const unfiledIds = allDMIds.filter(id => !folderedSet.has(id));
-                lastUnfiledIds = unfiledIds;
-                lastUnfiledTotal = unfiledIds.length;
-
-                const shownUnfiledIds = unfiledIds.slice(0, unfiledLimit);
-
-                // Build deterministic render signature ONLY for visible items (skip collapsed folder internals!)
-                const sigParts = [];
-                const folderMeta = [];
                 for (const f of visibleFolders) {
+                    for (const id of f.channelIds) folderedSet.add(id);
+                }
+
+                const allIds = getAllDMChannelIds(ul);
+                const unfiledIds = [];
+                for (const id of allIds) {
+                    if (!folderedSet.has(id)) unfiledIds.push(id);
+                }
+                lastUnfiledIds = unfiledIds;
+
+                // Update & order folder blocks in place
+                const desiredRootChildren = [];
+                const activeFolderIds = new Set();
+
+                for (let i = 0; i < visibleFolders.length; i++) {
+                    const f = visibleFolders[i];
+                    activeFolderIds.add(f.id);
+                    const rec = getOrCreateFolderNode(f.id);
+                    const p = rec.prev;
+
+                    if (p.color !== f.color) {
+                        p.color = f.color;
+                        rec.block.style.setProperty("--bdf-folder-color", f.color);
+                        const svg = rec.iconWrap.firstElementChild;
+                        if (svg) {
+                            svg.style.fill = f.color;
+                            svg.style.filter = `drop-shadow(0 0 4px ${f.color}55)`;
+                        }
+                    }
+                    if (p.name !== f.name) {
+                        p.name = f.name;
+                        rec.nameEl.textContent = f.name;
+                        rec.nameEl.title = f.name;
+                    }
+                    if (p.count !== f.channelIds.length) {
+                        p.count = f.channelIds.length;
+                        rec.badgeEl.textContent = String(f.channelIds.length);
+                    }
+
+                    const isFirst = i === 0;
+                    const isLast = i === visibleFolders.length - 1;
+                    if (p.isFirst !== isFirst) { p.isFirst = isFirst; rec.upBtn.disabled = isFirst; }
+                    if (p.isLast !== isLast) { p.isLast = isLast; rec.downBtn.disabled = isLast; }
+                    if (p.collapsed !== f.collapsed) {
+                        p.collapsed = f.collapsed;
+                        rec.header.classList.toggle("bdf-collapsed", f.collapsed);
+                        rec.itemsWrap.style.display = f.collapsed ? "none" : "";
+                    }
+
+                    let hasUnread = false;
                     if (f.collapsed) {
-                        let anyUnread = false;
-                        for (const id of f.channelIds) {
-                            if (isChannelUnreadFast(id, ul)) { anyUnread = true; break; }
+                        for (const chId of f.channelIds) {
+                            if (isChannelUnreadFast(chId, ul)) { hasUnread = true; break; }
                         }
-                        sigParts.push(`FC|${f.id}|${f.name}|${f.color}|${f.channelIds.length}|${anyUnread ? 1 : 0}`);
-                        folderMeta.push({ folder: f, hasUnread: anyUnread, infos: null });
                     } else {
-                        const infos = [];
-                        const memParts = [];
-                        let anyUnread = false;
-                        for (const id of f.channelIds) {
-                            const info = getChannelInfo(id);
-                            if (info.hasUnread || info.unreadCount > 0) anyUnread = true;
-                            infos.push({ id, info });
-                            memParts.push(`${id}:${info.name}:${info.avatar}:${info.status}:${info.isMobile ? 1 : 0}:${info.unreadCount}:${info.hasUnread ? 1 : 0}:${info.subtext}`);
+                        const desiredMembers = [];
+                        for (const chId of f.channelIds) {
+                            const updated = updateDMNode(chId, f, activeChId);
+                            if (updated.isUnread) hasUnread = true;
+                            desiredMembers.push(updated.el);
                         }
-                        sigParts.push(`FO|${f.id}|${f.name}|${f.color}|${memParts.join(",")}`);
-                        folderMeta.push({ folder: f, hasUnread: anyUnread, infos });
-                    }
-                }
-                for (const id of shownUnfiledIds) {
-                    const info = getChannelInfo(id);
-                    sigParts.push(`U|${id}:${info.name}:${info.avatar}:${info.status}:${info.isMobile ? 1 : 0}:${info.unreadCount}:${info.hasUnread ? 1 : 0}:${info.isPinned ? 1 : 0}:${info.subtext}`);
-                }
-                sigParts.push(`T|${unfiledIds.length}|${shownUnfiledIds.length}`);
-                const nextSig = sigParts.join(";");
-
-                if (nextSig === lastRenderSig && rootContainer.children.length > 0) {
-                    syncSelectionOnly(activeChId);
-                    return;
-                }
-                lastRenderSig = nextSig;
-
-                function moveFolder(folderId, delta) {
-                    const visIdx = visibleFolders.findIndex(f => f.id === folderId);
-                    const targetVisIdx = visIdx + delta;
-                    if (visIdx === -1 || targetVisIdx < 0 || targetVisIdx >= visibleFolders.length) return;
-                    const aIdx = state.folders.indexOf(visibleFolders[visIdx]);
-                    const bIdx = state.folders.indexOf(visibleFolders[targetVisIdx]);
-                    if (aIdx === -1 || bIdx === -1) return;
-                    const tmp = state.folders[aIdx];
-                    state.folders[aIdx] = state.folders[bIdx];
-                    state.folders[bIdx] = tmp;
-                    saveState();
-                    reconcileFolders();
-                }
-
-                const frag = document.createDocumentFragment();
-
-                for (let vIdx = 0; vIdx < folderMeta.length; vIdx++) {
-                    const { folder, hasUnread } = folderMeta[vIdx];
-                    const isFirst = vIdx === 0;
-                    const isLast = vIdx === folderMeta.length - 1;
-
-                    const block = document.createElement("div");
-                    block.className = "bdf-folder-block";
-                    block.setAttribute("data-folder-id", folder.id);
-                    block.style.setProperty("--bdf-folder-color", folder.color);
-
-                    const header = document.createElement("div");
-                    header.className = "bdf-folder-header" + (folder.collapsed ? " bdf-collapsed" : "");
-                    header.setAttribute("data-folder-id", folder.id);
-
-                    header.innerHTML = `
-                        <div class="bdf-left">
-                            <span class="bdf-chevron">${ICONS.chevron}</span>
-                            <span class="bdf-icon-wrap">${ICONS.folder(folder.color)}</span>
-                            <span class="bdf-name" title="${esc(folder.name)}">${esc(folder.name)}</span>
-                            <span class="bdf-badge">${folder.channelIds.length}</span>
-                            ${hasUnread && folder.collapsed ? `<span class="bdf-unread-dot" title="New message in folder!"></span>` : ``}
-                        </div>
-                        <div class="bdf-actions">
-                            <button type="button" class="bdf-btn-action bdf-action-up" title="Move folder up"${isFirst ? " disabled" : ""}>
-                                ${ICONS.arrowUp}
-                            </button>
-                            <button type="button" class="bdf-btn-action bdf-action-down" title="Move folder down"${isLast ? " disabled" : ""}>
-                                ${ICONS.arrowDown}
-                            </button>
-                            <button type="button" class="bdf-btn-action bdf-action-edit" title="Edit folder (name / color)">
-                                ${ICONS.settings}
-                            </button>
-                            <button type="button" class="bdf-btn-action bdf-action-ungroup" title="Ungroup folder">
-                                ${ICONS.trash}
-                            </button>
-                        </div>
-                    `;
-
-                    header.addEventListener("click", (e) => {
-                        if (justDragged) return;
-                        if (e.target.closest(".bdf-actions")) return;
-                        folder.collapsed = !folder.collapsed;
-                        saveState();
-                        reconcileFolders();
-                    });
-
-                    header.addEventListener("contextmenu", (e) => {
-                        e.preventDefault();
-                        showFolderModal(folder, false);
-                    });
-
-                    header.addEventListener("dblclick", (e) => {
-                        e.preventDefault();
-                        showFolderModal(folder, false);
-                    });
-
-                    const upBtn = header.querySelector(".bdf-action-up");
-                    if (upBtn) upBtn.addEventListener("click", (e) => { e.stopPropagation(); moveFolder(folder.id, -1); });
-                    const downBtn = header.querySelector(".bdf-action-down");
-                    if (downBtn) downBtn.addEventListener("click", (e) => { e.stopPropagation(); moveFolder(folder.id, 1); });
-                    const editBtn = header.querySelector(".bdf-action-edit");
-                    if (editBtn) editBtn.addEventListener("click", (e) => { e.stopPropagation(); showFolderModal(folder, false); });
-                    const ungroupBtn = header.querySelector(".bdf-action-ungroup");
-                    if (ungroupBtn) {
-                        ungroupBtn.addEventListener("click", (e) => {
-                            e.stopPropagation();
-                            const idx = state.folders.findIndex(f => f.id === folder.id);
-                            if (idx !== -1) {
-                                state.folders.splice(idx, 1);
-                                saveState();
-                                reconcileFolders();
-                            }
-                        });
+                        syncChildrenOrder(rec.itemsWrap, desiredMembers);
                     }
 
-                    block.appendChild(header);
-
-                    // Only build member DOM nodes when folder is expanded
-                    if (!folder.collapsed) {
-                        const itemsContainer = document.createElement("div");
-                        itemsContainer.className = "bdf-folder-items";
-                        for (const chId of folder.channelIds) {
-                            itemsContainer.appendChild(createDMItemEl(chId, ul, folder, activeChId).el);
-                        }
-                        block.appendChild(itemsContainer);
+                    const showUnreadDot = hasUnread && f.collapsed;
+                    if (p.showUnreadDot !== showUnreadDot) {
+                        p.showUnreadDot = showUnreadDot;
+                        rec.unreadDot.style.display = showUnreadDot ? "" : "none";
                     }
 
-                    frag.appendChild(block);
+                    desiredRootChildren.push(rec.block);
                 }
 
-                // Render windowed batch of unfiled DMs below folders (more append smoothly on scroll)
-                const unfiledContainer = document.createElement("div");
-                unfiledContainer.id = "bdf-unfiled-section";
-                unfiledContainer.className = "bdf-unfiled-list";
-                for (const chId of shownUnfiledIds) {
-                    unfiledContainer.appendChild(createDMItemEl(chId, ul, null, activeChId).el);
+                // Prune deleted folders from cache
+                for (const id of folderNodes.keys()) {
+                    if (!activeFolderIds.has(id)) folderNodes.delete(id);
                 }
-                if (shownUnfiledIds.length < unfiledIds.length) {
-                    unfiledContainer.appendChild(makeLoadMoreBtn(unfiledIds.length - shownUnfiledIds.length));
-                }
-                frag.appendChild(unfiledContainer);
 
-                rootContainer.replaceChildren(frag);
+                // Update & order windowed unfiled DMs in place
+                const limit = Math.min(unfiledIds.length, unfiledLimit);
+                const desiredUnfiled = [];
+                for (let i = 0; i < limit; i++) {
+                    desiredUnfiled.push(updateDMNode(unfiledIds[i], null, activeChId).el);
+                }
+                if (limit < unfiledIds.length) {
+                    desiredUnfiled.push(getLoadMoreBtn(unfiledIds.length - limit));
+                }
+                syncChildrenOrder(unfiledSection, desiredUnfiled);
+                desiredRootChildren.push(unfiledSection);
+
+                syncChildrenOrder(rootContainer, desiredRootChildren);
             } catch (err) {
-                api.log("reconcile error:", err && err.message ? err.message : String(err));
+                api.log("render error:", err && err.message ? err.message : String(err));
             }
         }
 
-        function scheduleReconcile(delay = 140) {
+        function scheduleReconcile(delay = 120) {
             if (!running) return;
             clearTimeout(reconcileTimer);
             reconcileTimer = setTimeout(() => {
-                if (!running || !getDMListUl()) return;
-                reconcileFolders();
+                reconcileTimer = null;
+                if (running && getDMListUl()) render();
             }, delay);
         }
 
         function scheduleSlowReconcile() {
-            if (!running || slowReconcileTimer || !getDMListUl()) return;
+            if (!running || document.hidden || slowReconcileTimer || !getDMListUl()) return;
             slowReconcileTimer = setTimeout(() => {
                 slowReconcileTimer = null;
-                if (!running || !getDMListUl()) return;
-                reconcileFolders();
+                if (running && !document.hidden && getDMListUl()) render();
             }, 900);
         }
 
-        // ---------- Drag & Drop Interaction Engine ----------
+        // ==================== Compositor-Smooth Drag & Drop Engine ====================
         let dragState = null;
         let ghostEl = null;
         let insertLineEl = null;
         let currentDropTarget = null;
         let currentDropAction = null;
+        let dragMoveRaf = 0;
+        let lastPointerX = 0;
+        let lastPointerY = 0;
 
         function removeDropVisuals() {
-            if (ghostEl) {
-                ghostEl.remove();
-                ghostEl = null;
-            }
-            if (insertLineEl) {
-                insertLineEl.remove();
-                insertLineEl = null;
-            }
-            document.querySelectorAll(".bdf-drop-combine").forEach(el => {
+            if (dragMoveRaf) { cancelAnimationFrame(dragMoveRaf); dragMoveRaf = 0; }
+            if (ghostEl) { ghostEl.remove(); ghostEl = null; }
+            if (insertLineEl) { insertLineEl.remove(); insertLineEl = null; }
+            for (const el of document.querySelectorAll(".bdf-drop-combine")) {
                 el.classList.remove("bdf-drop-combine");
                 el.removeAttribute("data-bdf-drop-label");
-            });
-            document.querySelectorAll(".bdf-folder-header.bdf-drop-hover").forEach(el => {
+            }
+            for (const el of document.querySelectorAll(".bdf-folder-header.bdf-drop-hover")) {
                 el.classList.remove("bdf-drop-hover");
-            });
+            }
             currentDropTarget = null;
             currentDropAction = null;
         }
@@ -1823,62 +2027,41 @@
             return getChannelIdFromHref(a ? a.getAttribute("href") : null);
         }
 
-        function getDMTitle(li) {
-            if (!li) return "Direct Message";
-            const nameEl = li.querySelector('.bdf-dm-name, [class*="name_"], [class*="channelName_"], [class*="username_"]') || li.querySelector('a');
-            return (nameEl ? nameEl.innerText || nameEl.textContent : "Direct Message").trim().split("\n")[0] || "Direct Message";
-        }
+        const DM_AREA_SEL = '#bdf-folders-container, nav[class*="privateChannels_"], nav[aria-label*="Private Channels"], nav[aria-label*="Bezpośrednie"]';
 
         const onDragStart = (e) => {
             if (!running) return;
             const t = e.target;
-            if (dragState || (t && t.closest && t.closest('#bdf-folders-container, nav[class*="privateChannels_"], nav[aria-label*="Private Channels"], nav[aria-label*="Bezpośrednie"]'))) {
-                e.preventDefault();
-            }
+            if (dragState || (t && t.closest && t.closest(DM_AREA_SEL))) e.preventDefault();
         };
 
         const onDragMouseDown = (e) => {
-            if (!running || e.button !== 0) return; // Left click only
+            if (!running || e.button !== 0) return;
             const t = e.target;
-            if (!t || !t.closest) return;
-            if (t.closest("button") || t.closest(".bdf-actions")) return;
-            if (!t.closest('#bdf-folders-container, nav[class*="privateChannels_"], nav[aria-label*="Private Channels"], nav[aria-label*="Bezpośrednie"]')) return;
+            if (!t || !t.closest || t.closest("button") || t.closest(".bdf-actions")) return;
+            if (!t.closest(DM_AREA_SEL)) return;
 
-            // 1. Dragging a FOLDER HEADER to reorder folders
             const folderHeader = t.closest(".bdf-folder-header");
             if (folderHeader) {
                 const fId = folderHeader.getAttribute("data-folder-id");
                 const folder = findFolderById(fId);
                 if (folder) {
-                    dragState = {
-                        type: "folder",
-                        folderId: fId,
-                        folder: folder,
-                        sourceEl: folderHeader,
-                        startX: e.clientX,
-                        startY: e.clientY,
-                        isDragging: false
-                    };
+                    dragState = { type: "folder", folderId: fId, folder, sourceEl: folderHeader, startX: e.clientX, startY: e.clientY, isDragging: false };
                     return;
                 }
             }
 
-            // 2. Dragging a DM ITEM (either inside a folder, inside #bdf-unfiled-section, or native <li>)
             const itemLi = findDMItemElement(t) || t.closest('a[href*="/channels/@me/"]');
             if (!itemLi) return;
-
             const channelId = getDMChannelIdFromElement(itemLi);
             if (!channelId || !/^\d+$/.test(String(channelId))) return;
 
-            const channelInfo = getChannelInfo(channelId);
-            const title = channelInfo.name || getDMTitle(itemLi);
-            const avatar = channelInfo.avatar;
-
+            const info = getChannelInfo(channelId);
             dragState = {
                 type: "dm",
                 channelId: String(channelId),
-                title: title,
-                avatar: avatar,
+                title: info.name,
+                avatar: info.avatar,
                 sourceLi: itemLi,
                 startX: e.clientX,
                 startY: e.clientY,
@@ -1886,65 +2069,31 @@
             };
         };
 
-        const onDragMouseMove = (e) => {
-            if (!dragState) return;
+        function performDragHitTest() {
+            dragMoveRaf = 0;
+            if (!dragState || !dragState.isDragging) return;
             try {
-                if (!dragState.isDragging) {
-                    const dist = Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY);
-                    if (dist > 5) {
-                        dragState.isDragging = true;
-                        justDragged = true;
-
-                        ghostEl = document.createElement("div");
-                        ghostEl.className = "bdf-drag-ghost";
-
-                        if (dragState.type === "folder") {
-                            ghostEl.innerHTML = `
-                                ${ICONS.folder(dragState.folder.color)}
-                                <span>${esc(dragState.folder.name)}</span>
-                            `;
-                        } else {
-                            ghostEl.innerHTML = `
-                                <img src="${esc(dragState.avatar)}" draggable="false" onerror="this.src='https://cdn.discordapp.com/embed/avatars/0.png'">
-                                <span>${esc(dragState.title)}</span>
-                            `;
-                        }
-                        document.body.appendChild(ghostEl);
-
-                        insertLineEl = document.createElement("div");
-                        insertLineEl.className = "bdf-insert-indicator";
-                        insertLineEl.style.display = "none";
-                        document.body.appendChild(insertLineEl);
-                    } else {
-                        return;
-                    }
-                }
-
+                const x = lastPointerX, y = lastPointerY;
                 if (ghostEl) {
-                    ghostEl.style.left = e.clientX + "px";
-                    ghostEl.style.top = e.clientY + "px";
+                    ghostEl.style.transform = `translate3d(${x + 14}px, ${y + 14}px, 0)`;
                 }
 
-                const elementsUnder = document.elementsFromPoint(e.clientX, e.clientY);
+                const elementsUnder = document.elementsFromPoint(x, y);
                 let hitTarget = null;
                 let hitAction = null;
 
-                // A. DRAGGING A FOLDER (Reordering folders)
                 if (dragState.type === "folder") {
                     for (const el of elementsUnder) {
                         if (el === ghostEl || el === insertLineEl) continue;
-
                         const targetHeader = el.closest(".bdf-folder-header");
                         if (targetHeader && targetHeader.getAttribute("data-folder-id") !== dragState.folderId) {
                             hitTarget = targetHeader;
                             const rect = targetHeader.getBoundingClientRect();
-                            hitAction = (e.clientY < rect.top + rect.height / 2) ? "REORDER_FOLDER_BEFORE" : "REORDER_FOLDER_AFTER";
+                            hitAction = (y < rect.top + rect.height / 2) ? "REORDER_FOLDER_BEFORE" : "REORDER_FOLDER_AFTER";
                             break;
                         }
                     }
-                }
-                // B. DRAGGING A DM ITEM
-                else if (dragState.type === "dm") {
+                } else {
                     for (const el of elementsUnder) {
                         if (el === ghostEl || el === insertLineEl) continue;
 
@@ -1955,9 +2104,8 @@
                             if (folder && !folder.channelIds.includes(dragState.channelId)) {
                                 hitTarget = folderHeader;
                                 hitAction = "ADD_TO_FOLDER";
-                                break;
                             }
-                            if (folder) break; // Hovering own folder header: do not fall through to MOVE_OUT
+                            break;
                         }
 
                         const dmItem = findDMItemElement(el);
@@ -1966,11 +2114,10 @@
                             if (targetChId && targetChId !== dragState.channelId) {
                                 const sourceFolder = findFolderOfChannel(dragState.channelId);
                                 const targetFolder = findFolderOfChannel(targetChId);
-
                                 if (targetFolder && sourceFolder && targetFolder.id === sourceFolder.id) {
                                     hitTarget = dmItem;
                                     const rect = dmItem.getBoundingClientRect();
-                                    hitAction = (e.clientY < rect.top + rect.height / 2) ? "INSERT_BEFORE" : "INSERT_AFTER";
+                                    hitAction = (y < rect.top + rect.height / 2) ? "INSERT_BEFORE" : "INSERT_AFTER";
                                 } else if (targetFolder) {
                                     hitTarget = targetFolder;
                                     hitAction = "ADD_TO_FOLDER_VIA_ITEM";
@@ -1984,20 +2131,25 @@
 
                         if (!el.closest(".bdf-folder-block")) {
                             const unfiledZone = el.closest('#bdf-unfiled-section, ul[class*="content_"]');
-                            if (unfiledZone) {
-                                const sourceFolder = findFolderOfChannel(dragState.channelId);
-                                if (sourceFolder) {
-                                    hitTarget = unfiledZone;
-                                    hitAction = "MOVE_OUT";
-                                    break;
-                                }
+                            if (unfiledZone && findFolderOfChannel(dragState.channelId)) {
+                                hitTarget = unfiledZone;
+                                hitAction = "MOVE_OUT";
+                                break;
                             }
                         }
                     }
                 }
 
                 if (currentDropTarget !== hitTarget || currentDropAction !== hitAction) {
-                    removeDropVisuals();
+                    if (currentDropTarget && currentDropTarget.classList) {
+                        currentDropTarget.classList.remove("bdf-drop-combine", "bdf-drop-hover");
+                        currentDropTarget.removeAttribute("data-bdf-drop-label");
+                    }
+                    for (const el of document.querySelectorAll(".bdf-folder-header.bdf-drop-hover")) {
+                        el.classList.remove("bdf-drop-hover");
+                    }
+                    if (insertLineEl) insertLineEl.style.display = "none";
+
                     currentDropTarget = hitTarget;
                     currentDropAction = hitAction;
 
@@ -2007,8 +2159,8 @@
                     } else if (hitAction === "ADD_TO_FOLDER" && hitTarget) {
                         hitTarget.classList.add("bdf-drop-hover");
                     } else if (hitAction === "ADD_TO_FOLDER_VIA_ITEM" && hitTarget) {
-                        const fHeader = document.querySelector(`#bdf-folders-container .bdf-folder-header[data-folder-id="${hitTarget.id}"]`);
-                        if (fHeader) fHeader.classList.add("bdf-drop-hover");
+                        const fRec = folderNodes.get(hitTarget.id);
+                        if (fRec) fRec.header.classList.add("bdf-drop-hover");
                     } else if ((hitAction === "INSERT_BEFORE" || hitAction === "INSERT_AFTER" || hitAction === "REORDER_FOLDER_BEFORE" || hitAction === "REORDER_FOLDER_AFTER") && hitTarget && insertLineEl) {
                         const rect = hitTarget.getBoundingClientRect();
                         insertLineEl.style.display = "block";
@@ -2021,11 +2173,51 @@
             } catch (err) {
                 api.log("drag move error:", err && err.message ? err.message : String(err));
             }
+        }
+
+        const onDragMouseMove = (e) => {
+            if (!dragState) return;
+            lastPointerX = e.clientX;
+            lastPointerY = e.clientY;
+
+            if (!dragState.isDragging) {
+                if (Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY) <= 5) return;
+                dragState.isDragging = true;
+                justDragged = true;
+
+                ghostEl = document.createElement("div");
+                ghostEl.className = "bdf-drag-ghost";
+                if (dragState.type === "folder") {
+                    ghostEl.innerHTML = ICONS.folder(dragState.folder.color);
+                    const sp = document.createElement("span");
+                    sp.textContent = dragState.folder.name;
+                    ghostEl.appendChild(sp);
+                } else {
+                    const im = document.createElement("img");
+                    im.src = dragState.avatar;
+                    im.draggable = false;
+                    const sp = document.createElement("span");
+                    sp.textContent = dragState.title;
+                    ghostEl.append(im, sp);
+                }
+                ghostEl.style.transform = `translate3d(${e.clientX + 14}px, ${e.clientY + 14}px, 0)`;
+                document.body.appendChild(ghostEl);
+
+                insertLineEl = document.createElement("div");
+                insertLineEl.className = "bdf-insert-indicator";
+                insertLineEl.style.display = "none";
+                document.body.appendChild(insertLineEl);
+            }
+
+            if (!dragMoveRaf) {
+                dragMoveRaf = requestAnimationFrame(performDragHitTest);
+            }
         };
 
         const onDragMouseUp = () => {
             if (!dragState) return;
             try {
+                if (dragMoveRaf) performDragHitTest();
                 const wasDragging = dragState.isDragging;
                 const dState = dragState;
                 const target = currentDropTarget;
@@ -2035,80 +2227,71 @@
                 dragState = null;
 
                 if (!wasDragging) return;
-
-                setTimeout(() => { justDragged = false; }, 150);
+                setTimeout(() => { justDragged = false; }, 120);
 
                 if ((action === "REORDER_FOLDER_BEFORE" || action === "REORDER_FOLDER_AFTER") && target) {
-                    const targetFolderId = target.getAttribute("data-folder-id");
+                    const targetId = target.getAttribute("data-folder-id");
                     const fromIdx = state.folders.findIndex(f => f.id === dState.folderId);
-                    if (fromIdx !== -1 && targetFolderId) {
+                    if (fromIdx !== -1 && targetId) {
                         const [moved] = state.folders.splice(fromIdx, 1);
-                        let toIdx = state.folders.findIndex(f => f.id === targetFolderId);
+                        let toIdx = state.folders.findIndex(f => f.id === targetId);
                         if (toIdx !== -1) {
                             if (action === "REORDER_FOLDER_AFTER") toIdx++;
                             state.folders.splice(toIdx, 0, moved);
                             saveState();
-                            reconcileFolders();
+                            render();
                         }
                     }
                     return;
                 }
 
-                const draggedChannelId = dState.channelId;
+                const chId = dState.channelId;
 
                 if (action === "CREATE_FOLDER" && target) {
                     const targetChId = getDMChannelIdFromElement(target);
-                    if (targetChId && targetChId !== draggedChannelId) {
-                        state.folders.forEach(f => {
-                            f.channelIds = (f.channelIds || []).filter(id => id !== draggedChannelId && id !== targetChId);
-                        });
-                        const newFolder = {
+                    if (targetChId && targetChId !== chId) {
+                        for (const f of state.folders) {
+                            f.channelIds = f.channelIds.filter(id => id !== chId && id !== targetChId);
+                        }
+                        const nf = {
                             id: "dmf_" + Math.random().toString(36).slice(2, 9),
                             name: "New Folder",
-                            color: "#9dbfea",
+                            color: "#e86472",
                             collapsed: false,
-                            channelIds: [draggedChannelId, targetChId]
+                            channelIds: [chId, targetChId]
                         };
-                        state.folders.unshift(newFolder);
+                        state.folders.unshift(nf);
                         saveState();
-                        reconcileFolders();
-                        showFolderModal(newFolder, true);
+                        render();
+                        showFolderModal(nf, true);
                     }
                 } else if (action === "ADD_TO_FOLDER" && target) {
-                    const fId = target.getAttribute("data-folder-id");
-                    const folder = findFolderById(fId);
+                    const folder = findFolderById(target.getAttribute("data-folder-id"));
                     if (folder) {
-                        state.folders.forEach(f => {
-                            f.channelIds = (f.channelIds || []).filter(id => id !== draggedChannelId);
-                        });
-                        folder.channelIds.push(draggedChannelId);
+                        for (const f of state.folders) f.channelIds = f.channelIds.filter(id => id !== chId);
+                        folder.channelIds.push(chId);
                         saveState();
-                        reconcileFolders();
+                        render();
                     }
                 } else if (action === "ADD_TO_FOLDER_VIA_ITEM" && target) {
-                    const folder = target;
-                    state.folders.forEach(f => {
-                        f.channelIds = (f.channelIds || []).filter(id => id !== draggedChannelId);
-                    });
-                    folder.channelIds.push(draggedChannelId);
+                    for (const f of state.folders) f.channelIds = f.channelIds.filter(id => id !== chId);
+                    target.channelIds.push(chId);
                     saveState();
-                    reconcileFolders();
+                    render();
                 } else if (action === "MOVE_OUT") {
-                    state.folders.forEach(f => {
-                        f.channelIds = (f.channelIds || []).filter(id => id !== draggedChannelId);
-                    });
+                    for (const f of state.folders) f.channelIds = f.channelIds.filter(id => id !== chId);
                     saveState();
-                    reconcileFolders();
+                    render();
                 } else if ((action === "INSERT_BEFORE" || action === "INSERT_AFTER") && target) {
                     const targetChId = getDMChannelIdFromElement(target);
                     const folder = findFolderOfChannel(targetChId);
                     if (folder) {
-                        folder.channelIds = (folder.channelIds || []).filter(id => id !== draggedChannelId);
+                        folder.channelIds = folder.channelIds.filter(id => id !== chId);
                         const tIdx = folder.channelIds.indexOf(targetChId);
-                        const insertIdx = (action === "INSERT_BEFORE") ? Math.max(0, tIdx) : tIdx + 1;
-                        folder.channelIds.splice(insertIdx, 0, draggedChannelId);
+                        const insertIdx = action === "INSERT_BEFORE" ? Math.max(0, tIdx) : tIdx + 1;
+                        folder.channelIds.splice(insertIdx, 0, chId);
                         saveState();
-                        reconcileFolders();
+                        render();
                     }
                 }
             } catch (err) {
@@ -2121,7 +2304,7 @@
         const onDragClick = (e) => {
             if (!running || !justDragged) return;
             const t = e.target;
-            if (t && t.closest && t.closest('#bdf-folders-container, nav[class*="privateChannels_"], nav[aria-label*="Private Channels"], nav[aria-label*="Bezpośrednie"]')) {
+            if (t && t.closest && t.closest(DM_AREA_SEL)) {
                 e.preventDefault();
                 e.stopPropagation();
             }
@@ -2133,30 +2316,135 @@
         document.addEventListener("mouseup", onDragMouseUp);
         document.addEventListener("click", onDragClick, true);
 
-        // ---------- Observer Setup ----------
+        // ==================== Quick "Add to folder" Menu ====================
+        function closeBdfMenu() {
+            if (bdfMenu) {
+                bdfMenu.remove();
+                bdfMenu = null;
+            }
+        }
+
+        function addMenuRow(menu, label, onClick, dotColor, checked) {
+            const rowEl = document.createElement("div");
+            rowEl.className = "bdf-ctxmenu-row";
+            if (dotColor !== undefined) {
+                const dot = document.createElement("i");
+                dot.className = "bdf-ctxmenu-dot";
+                dot.style.background = dotColor || "#687a92";
+                rowEl.appendChild(dot);
+            }
+            const lbl = document.createElement("span");
+            lbl.className = "bdf-ctxmenu-label";
+            lbl.textContent = label;
+            rowEl.appendChild(lbl);
+            if (checked) {
+                const chk = document.createElement("span");
+                chk.className = "bdf-ctxmenu-check";
+                chk.textContent = "✓";
+                rowEl.appendChild(chk);
+            }
+            rowEl.addEventListener("click", (ev) => {
+                ev.stopPropagation();
+                closeBdfMenu();
+                onClick();
+            });
+            menu.appendChild(rowEl);
+        }
+
+        function openFolderMenu(chId, x, y) {
+            closeBdfMenu();
+            const cur = findFolderOfChannel(chId);
+            const menu = document.createElement("div");
+            menu.className = "bdf-ctxmenu";
+
+            const head = document.createElement("div");
+            head.className = "bdf-ctxmenu-head";
+            head.textContent = "Add to folder";
+            menu.appendChild(head);
+
+            if (state.folders.length === 0) {
+                const none = document.createElement("div");
+                none.className = "bdf-ctxmenu-empty";
+                none.textContent = "No folders yet — make one below.";
+                menu.appendChild(none);
+            } else {
+                for (const f of state.folders) {
+                    const inHere = f.channelIds.includes(chId);
+                    addMenuRow(menu, f.name, () => {
+                        for (const x of state.folders) x.channelIds = x.channelIds.filter(id => id !== chId);
+                        if (!inHere) f.channelIds.push(chId);
+                        saveState();
+                        render();
+                    }, f.color, inHere);
+                }
+            }
+
+            const sep = document.createElement("div");
+            sep.className = "bdf-ctxmenu-sep";
+            menu.appendChild(sep);
+
+            addMenuRow(menu, "＋  New folder…", () => {
+                for (const x of state.folders) x.channelIds = x.channelIds.filter(id => id !== chId);
+                const nf = { id: "dmf_" + Math.random().toString(36).slice(2, 9), name: "New Folder", color: "#e86472", collapsed: false, channelIds: [chId] };
+                state.folders.unshift(nf);
+                saveState();
+                render();
+                showFolderModal(nf, true);
+            });
+
+            if (cur) {
+                addMenuRow(menu, `Remove from “${cur.name}”`, () => {
+                    cur.channelIds = cur.channelIds.filter(id => id !== chId);
+                    saveState();
+                    render();
+                });
+            }
+
+            document.body.appendChild(menu);
+            const r = menu.getBoundingClientRect();
+            menu.style.left = Math.max(8, Math.min(x, window.innerWidth - r.width - 8)) + "px";
+            menu.style.top = Math.max(8, Math.min(y, window.innerHeight - r.height - 8)) + "px";
+            bdfMenu = menu;
+        }
+
+        const onFolderCtx = (e) => {
+            if (!running) return;
+            const key = api.settings.get("menuKey", "shift");
+            const held = key === "ctrl" ? e.ctrlKey : key === "alt" ? e.altKey : e.shiftKey;
+            if (!held) return;
+            const item = e.target && e.target.closest && e.target.closest('.bdf-dm-item, li:has(a[href*="/channels/@me/"]), a[href*="/channels/@me/"]');
+            if (!item) return;
+            const chId = getDMChannelIdFromElement(item);
+            if (!chId || chId === "@me" || !/^\d+$/.test(String(chId))) return;
+            e.preventDefault();
+            e.stopPropagation();
+            openFolderMenu(String(chId), e.clientX, e.clientY);
+        };
+
+        document.addEventListener("contextmenu", onFolderCtx, true);
+        document.addEventListener("click", closeBdfMenu, true);
+        document.addEventListener("scroll", closeBdfMenu, true);
+
+        // ==================== Observers & Lifecycle ====================
         function ensureObserved() {
             const ul = getDMListUl();
             if (ul && ul !== observedUl) {
                 observedUl = ul;
                 lastTopHeight = 0;
                 lastUlChildCount = 0;
-                unfiledLimit = 50;
-                lastRenderSig = "";
+                unfiledLimit = 40;
                 if (mutationObserver) mutationObserver.disconnect();
-                mutationObserver = new MutationObserver(() => {
-                    scheduleReconcile(160);
-                });
+                mutationObserver = new MutationObserver(() => scheduleReconcile(120));
                 mutationObserver.observe(ul, { childList: true });
-                reconcileFolders();
+                requestAnimationFrame(() => { if (running) render(); });
             }
             return !!ul;
         }
 
         if (api.dom && api.dom.observe) {
             api.dom.observe(() => {
-                if (!running) return;
-                ensureObserved();
-            }, { throttle: 400 });
+                if (running) ensureObserved();
+            }, { throttle: 350 });
         }
         ensureObserved();
 
@@ -2164,101 +2452,11 @@
             if (!running || document.hidden) return;
             ensureObserved();
             const ul = getDMListUl();
-            if (ul && ul.parentElement) {
-                const host = ul.parentElement;
-                const visibleFolders = (state.folders || []).filter(f => f.channelIds && f.channelIds.length > 0);
-                if (visibleFolders.length > 0) {
-                    const rootContainer = host.querySelector("#bdf-folders-container");
-                    if (!rootContainer || ul.nextElementSibling !== rootContainer) {
-                        reconcileFolders();
-                    }
-                }
+            if (ul && ul.parentElement && state.folders.length > 0) {
+                const rootContainer = ul.parentElement.querySelector("#bdf-folders-container");
+                if (!rootContainer || ul.nextElementSibling !== rootContainer) render();
             }
         }, 2500);
-
-        // ---------- Shift + Right-click: quick "Add to folder" menu (no dragging) ----------
-        // Discord's normal right-click menu is left untouched; hold the chosen key to open this instead.
-        let bdfMenu = null;
-        const closeBdfMenu = () => { if (bdfMenu) { bdfMenu.remove(); bdfMenu = null; } };
-        const mkRow = (menu, label, onClick, dotColor, checked) => {
-            const it = document.createElement("div");
-            it.setAttribute("style", "display:flex;align-items:center;gap:9px;padding:7px 8px;border-radius:5px;cursor:pointer");
-            it.addEventListener("mouseenter", () => it.style.background = "rgba(157,191,234,.16)");
-            it.addEventListener("mouseleave", () => it.style.background = "");
-            if (dotColor !== undefined) { const d = document.createElement("i"); d.setAttribute("style", "width:9px;height:9px;border-radius:3px;flex:none;background:" + (dotColor || "#4e5058")); it.appendChild(d); }
-            const t = document.createElement("span"); t.textContent = label; t.setAttribute("style", "flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"); it.appendChild(t);
-            if (checked) { const c = document.createElement("span"); c.textContent = "✓"; c.style.color = "#9dbfea"; it.appendChild(c); }
-            it.addEventListener("click", (ev) => { ev.stopPropagation(); closeBdfMenu(); onClick(); });
-            menu.appendChild(it);
-        };
-        function openFolderMenu(chId, x, y) {
-            closeBdfMenu();
-            const cur = findFolderOfChannel(chId);
-            const menu = document.createElement("div");
-            menu.className = "bdf-ctxmenu";
-            menu.setAttribute("style", "position:fixed;z-index:100001;min-width:200px;max-height:340px;overflow:auto;padding:5px;border-radius:8px;" +
-                "background:#111214;border:1px solid #202020;box-shadow:0 8px 32px rgba(0,0,0,.55);font:500 13px var(--font-primary,'gg sans','Noto Sans',sans-serif);color:#dbdee1");
-            const head = document.createElement("div");
-            head.setAttribute("style", "padding:4px 8px 6px;font-size:10.5px;font-weight:700;letter-spacing:.04em;color:#9dbfea;text-transform:uppercase");
-            head.textContent = "Add to folder";
-            menu.appendChild(head);
-            if (!state.folders.length) {
-                const none = document.createElement("div");
-                none.setAttribute("style", "padding:6px 8px;color:#949ba4;font-size:12px");
-                none.textContent = "No folders yet — make one below.";
-                menu.appendChild(none);
-            }
-            for (const f of state.folders) {
-                const inHere = (f.channelIds || []).includes(chId);
-                mkRow(menu, f.name, () => {
-                    state.folders.forEach(x => { x.channelIds = (x.channelIds || []).filter(id => id !== chId); });
-                    if (!inHere) f.channelIds.push(chId);
-                    saveState(); reconcileFolders();
-                }, f.color, inHere);
-            }
-            const sep = document.createElement("div");
-            sep.setAttribute("style", "height:1px;margin:5px 4px;background:#202020");
-            menu.appendChild(sep);
-            mkRow(menu, "＋  New folder…", () => {
-                const nf = { id: "dmf_" + Math.random().toString(36).slice(2, 9), name: "New Folder", color: "#9dbfea", collapsed: false, channelIds: [chId] };
-                state.folders.forEach(x => { x.channelIds = (x.channelIds || []).filter(id => id !== chId); });
-                showFolderModal(nf, true);
-                state.folders.unshift(nf);
-                saveState(); reconcileFolders();
-            });
-            if (cur) mkRow(menu, "Remove from “" + cur.name + "”", () => {
-                cur.channelIds = (cur.channelIds || []).filter(id => id !== chId);
-                saveState(); reconcileFolders();
-            });
-            document.body.appendChild(menu);
-            const r = menu.getBoundingClientRect();
-            menu.style.left = Math.max(8, Math.min(x, window.innerWidth - r.width - 8)) + "px";
-            menu.style.top = Math.max(8, Math.min(y, window.innerHeight - r.height - 8)) + "px";
-            bdfMenu = menu;
-        }
-        const onFolderCtx = (e) => {
-            if (!running) return;
-            const key = api.settings.get("menuKey", "shift");
-            const held = key === "ctrl" ? e.ctrlKey : key === "alt" ? e.altKey : e.shiftKey;
-            if (!held) return;
-            const li = e.target.closest && e.target.closest('.bdf-dm-item, li:has(a[href*="/channels/@me/"]), a[href*="/channels/@me/"]');
-            if (!li) return;
-            let chId = null;
-            try { chId = getDMChannelIdFromElement(li); } catch { }
-            if (!chId) { const a = li.matches && li.matches('a[href]') ? li : (li.closest && li.closest('a[href*="/channels/@me/"]')) || (li.querySelector && li.querySelector('a[href*="/channels/@me/"]')); const m = a && /\/channels\/@me\/(\d+)/.exec(a.getAttribute("href") || ""); chId = m && m[1]; }
-            if (!chId || chId === "@me" || !/^\d+$/.test(String(chId))) return; // real DM channels only, not Friends
-            e.preventDefault(); e.stopPropagation();
-            openFolderMenu(String(chId), e.clientX, e.clientY);
-        };
-        document.addEventListener("contextmenu", onFolderCtx, true);
-        document.addEventListener("click", closeBdfMenu, true);
-        document.addEventListener("scroll", closeBdfMenu, true);
-        api.cleanup(() => {
-            closeBdfMenu();
-            document.removeEventListener("contextmenu", onFolderCtx, true);
-            document.removeEventListener("click", closeBdfMenu, true);
-            document.removeEventListener("scroll", closeBdfMenu, true);
-        });
 
         api.cleanup(() => {
             running = false;
@@ -2266,25 +2464,36 @@
             clearTimeout(reconcileTimer);
             clearTimeout(slowReconcileTimer);
             if (mutationObserver) mutationObserver.disconnect();
+
             document.removeEventListener("dragstart", onDragStart, true);
             document.removeEventListener("mousedown", onDragMouseDown, true);
             document.removeEventListener("mousemove", onDragMouseMove);
             document.removeEventListener("mouseup", onDragMouseUp);
             document.removeEventListener("click", onDragClick, true);
-            storeCleanups.forEach(fn => { try { fn(); } catch { } });
+            document.removeEventListener("contextmenu", onFolderCtx, true);
+            document.removeEventListener("click", closeBdfMenu, true);
+            document.removeEventListener("scroll", closeBdfMenu, true);
+
+            for (const fn of storeCleanups) { try { fn(); } catch { } }
             storeCleanups.length = 0;
+
             removeDropVisuals();
-            document.querySelectorAll("ul.bdf-managed-ul").forEach(u => {
+            closeBdfMenu();
+            closeFolderModal();
+
+            dmNodes.clear();
+            folderNodes.clear();
+            loadMoreBtn = null;
+
+            for (const u of document.querySelectorAll("ul.bdf-managed-ul")) {
                 u.classList.remove("bdf-managed-ul");
                 u.style.removeProperty("--bdf-ul-min-h");
-            });
-            const rootContainer = document.querySelector("#bdf-folders-container");
+            }
+            const rootContainer = document.getElementById("bdf-folders-container");
             if (rootContainer) rootContainer.remove();
-            const backdrop = document.querySelector(".bdf-modal-backdrop");
-            if (backdrop) backdrop.remove();
         });
 
-        api.log("DM Folders v1.1.1 started successfully!");
+        api.log("DM Folders v2.0.0 started cleanly!");
     },
 
     stop(api) {
@@ -2296,15 +2505,18 @@
         return [
             note("Two ways to organize DMs into folders:\n  1) Drag a DM onto a folder (or onto another DM to make a new folder).\n  2) Hold the key below and right-click a DM to pick a folder (or make a new one). Right-click a folder header to rename / recolor it."),
             select ? row("Quick “Add to folder” menu", select([["shift", "Shift + right-click"], ["ctrl", "Ctrl + right-click"], ["alt", "Alt + right-click"]], api.settings.get("menuKey", "shift"), v => api.settings.set("menuKey", v))) : null,
-            note("Drag and drop folders or DMs with left click to sort, merge into folders, add or remove them. Right-click a folder header to edit name or color."),
+            note("Drag and drop folders or DMs with left click (or use the up/down arrows on a folder header) to reorder, group, or ungroup them."),
             row("Reset all folders", (() => {
                 const b = h("button", {
                     type: "button",
-                    style: "padding: 6px 14px; background: #f23f42; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-weight: 600;"
+                    style: "padding: 6px 14px; background: #e86472; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-weight: 600;"
                 }, "Clear DM Folders");
                 b.addEventListener("click", () => {
                     if (confirm("Are you sure you want to remove all DM folders? Your messages will not be deleted, and DMs will return to the main list.")) {
                         api.settings.set("folders", []);
+                        window.__beecordDiskFolders = [];
+                        try { localStorage.removeItem("beecord_dm_folders"); } catch { }
+                        try { console.log("[beecord] cmd:save-folders:[]"); } catch { }
                         location.reload();
                     }
                 });
