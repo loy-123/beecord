@@ -1,0 +1,136 @@
+/**
+ * @name Christmas ImGui
+ * @author beecord
+ * @version 1.0.0
+ * @description Festive Christmas ImGui theme: winter-night surfaces, frosty hairline borders, cranberry & pine accents, JetBrains Mono.
+ */
+
+/* Palette (christmas): bg #080c12, child #0b1018, panel #0c121b, popup #101722, input #131b27, borders #172230-#253447,
+   text #f1f6ff / #b6c5d9 / #687a92, cranberry #e86472, pine #67d691, fairy gold #f4ca6c, frost #9bd0ff.
+   The font "BC Mono" is JetBrains Mono, loaded by beecord itself (no download). */
+
+:root, .theme-dark, .theme-darker, .theme-midnight, .visual-refresh, .visual-refresh.theme-dark, .visual-refresh .theme-dark {
+  /* classic variable names */
+  --background-primary: #0b1018 !important;
+  --background-secondary: #080c12 !important;
+  --background-secondary-alt: #0c121b !important;
+  --background-tertiary: #06090e !important;
+  --background-accent: #131b27 !important;
+  --background-floating: #101722 !important;
+  --background-nested-floating: #101722 !important;
+  --background-mobile-primary: #0b1018 !important;
+  --background-mobile-secondary: #080c12 !important;
+  --background-message-hover: rgba(155, 208, 255, .03) !important;
+  --background-modifier-hover: rgba(155, 208, 255, .05) !important;
+  --background-modifier-active: rgba(232, 100, 114, .09) !important;
+  --background-modifier-selected: rgba(232, 100, 114, .16) !important;
+  --background-modifier-accent: #1c2635 !important;
+  --channeltextarea-background: #101722 !important;
+  --modal-background: #0b1018 !important;
+  --modal-footer-background: #080c12 !important;
+  --deprecated-card-bg: #0c121b !important;
+  --deprecated-card-editable-bg: #101722 !important;
+  --input-background: #131b27 !important;
+  --scrollbar-thin-thumb: #253447 !important;
+  --scrollbar-auto-thumb: #253447 !important;
+  --scrollbar-auto-track: transparent !important;
+
+  /* visual-refresh variable names */
+  --background-base-lowest: #06090e !important;
+  --background-base-lower: #080c12 !important;
+  --background-base-low: #0b1018 !important;
+  --background-surface-high: #0c121b !important;
+  --background-surface-higher: #101722 !important;
+  --background-surface-highest: #131b27 !important;
+  --bg-base-primary: #0b1018 !important;
+  --bg-base-secondary: #080c12 !important;
+  --bg-base-tertiary: #06090e !important;
+  --bg-surface-raised: #0c121b !important;
+  --bg-surface-overlay: #101722 !important;
+  --bg-mod-subtle: rgba(155, 208, 255, .045) !important;
+  --bg-mod-strong: rgba(155, 208, 255, .08) !important;
+  --bg-mod-faint: rgba(155, 208, 255, .025) !important;
+  --chat-background-default: #0b1018 !important;
+  --chat-input-container-background: #101722 !important;
+  --border-faint: #141d29 !important;
+  --border-subtle: #1c2635 !important;
+  --border-normal: #253447 !important;
+  --border-strong: #3b4f6b !important;
+  --app-frame-border: #172230 !important;
+
+  /* text */
+  --text-normal: #c7d4e6 !important;
+  --text-default: #c7d4e6 !important;
+  --text-strong: #f1f6ff !important;
+  --text-muted: #687a92 !important;
+  --text-subtle: #4b5c73 !important;
+  --text-link: #9bd0ff !important;
+  --header-primary: #f1f6ff !important;
+  --header-secondary: #b6c5d9 !important;
+  --channels-default: #7c8ea6 !important;
+  --channel-icon: #5c6f87 !important;
+  --interactive-normal: #b6c5d9 !important;
+  --interactive-hover: #f1f6ff !important;
+  --interactive-active: #f1f6ff !important;
+  --interactive-muted: #4b5c73 !important;
+  --icon-default: #b6c5d9 !important;
+  --icon-muted: #5c6f87 !important;
+
+  /* festive accents */
+  --brand-500: #e86472 !important;
+  --brand-560: #d65462 !important;
+  --brand-600: #bf4654 !important;
+  --brand-experiment: #e86472 !important;
+  --brand-experiment-560: #d65462 !important;
+  --control-brand-foreground: #e86472 !important;
+  --control-brand-foreground-new: #e86472 !important;
+  --button-filled-brand-background: #e86472 !important;
+  --button-filled-brand-background-hover: #f27e8a !important;
+  --button-filled-brand-background-active: #cf5260 !important;
+  --button-filled-brand-text: #16090b !important;
+  --mention-foreground: #f4ca6c !important;
+  --mention-background: rgba(244, 202, 108, .12) !important;
+  --info-help-foreground: #9bd0ff !important;
+  --status-danger: #f0757c !important;
+  --status-positive: #67d691 !important;
+  --status-warning: #f4ca6c !important;
+  --text-positive: #67d691 !important;
+  --text-danger: #f0757c !important;
+  --text-warning: #f4ca6c !important;
+
+  /* fonts and corners */
+  --font-primary: "BC Mono", "JetBrains Mono", ui-monospace, Consolas, monospace !important;
+  --font-display: "BC Mono", "JetBrains Mono", ui-monospace, Consolas, monospace !important;
+  --font-headline: "BC Mono", "JetBrains Mono", ui-monospace, Consolas, monospace !important;
+  --font-code: "BC Mono", "JetBrains Mono", ui-monospace, Consolas, monospace !important;
+  --radius-xs: 4px !important;
+  --radius-sm: 4px !important;
+  --radius-md: 6px !important;
+  --radius-lg: 8px !important;
+  --radius-xl: 10px !important;
+}
+
+/* mono text & frosted winter polish */
+body { -webkit-font-smoothing: antialiased; }
+[class*="markup"], [class*="messageContent"] { font-size: 0.94rem; letter-spacing: -0.01em; }
+
+/* message box: frosted winter border */
+[class*="channelTextArea"] > [class*="scrollableContainer"] {
+  border: 1px solid #1e2a3b !important;
+  box-shadow: inset 0 1px 0 rgba(155, 208, 255, .05) !important;
+}
+
+/* messages that mention you: festive warm cranberry/gold glow */
+li[id^="chat-messages-"] [class*="mentioned"]::before {
+  background: linear-gradient(180deg, #e86472, #f4ca6c, #67d691) !important;
+}
+li[id^="chat-messages-"] [class*="mentioned"] {
+  background: rgba(232, 100, 114, .07) !important;
+}
+
+/* unread indicator & active voice accents */
+[class*="unreadPill"] { background: #e86472 !important; color: #16090b !important; }
+
+/* scrollbars */
+::-webkit-scrollbar-thumb { background-color: #253447 !important; border-radius: 4px !important; }
+::-webkit-scrollbar-thumb:hover { background-color: #3b4f6b !important; }

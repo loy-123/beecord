@@ -35,13 +35,19 @@
         // themes used to be a plugin ("themes" plugin settings) -> now a core feature with its own list
         let themes = Array.isArray(saved.themes) ? saved.themes
             : (settings.themes && Array.isArray(settings.themes.enabled) ? settings.themes.enabled : []);
-        // Celestial ImGui is the default theme: switched on once (other themes can be turned back on in the Themes tab)
+        // Celestial ImGui is the default theme: switched on once; Christmas ImGui activates once for the festive season
         const flags = saved.flags && typeof saved.flags === "object" ? saved.flags : {};
         let migrated = false;
         if (!flags.imguiDefault) { themes = [DEFAULT_THEME]; flags.imguiDefault = 1; migrated = true; }
+        if (!flags.xmasTheme) {
+            if (!themes.length || (themes.length === 1 && themes[0] === DEFAULT_THEME)) themes = [XMAS_THEME];
+            flags.xmasTheme = 1;
+            migrated = true;
+        }
         return { enabled: saved.enabled || {}, settings, themes: themes.filter(x => typeof x === "string"), flags, migrated };
     }
     const DEFAULT_THEME = "file:Celestial ImGui.theme.css";
+    const XMAS_THEME = "file:Christmas ImGui.theme.css";
     const config = loadConfig();
     if (config.migrated) { delete config.migrated; setTimeout(() => save(), 0); }
     const save = () => {
@@ -78,6 +84,14 @@
     // true when beecord should animate right now (forced on, or the OS isn't asking to reduce motion)
     const motionOK = () => getMotionPref() === "on" || !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     applyMotion();
+
+    // ---------- festive Christmas mode (default ON; toggleable in Status -> Appearance) ----------
+    const isXmasOn = () => config.flags.xmasUi !== false;
+    function applyXmasMode(on) {
+        if (typeof on === "boolean") { config.flags.xmasUi = on; save(); }
+        try { document.documentElement.setAttribute("data-bc-xmas", isXmasOn() ? "on" : "off"); } catch { }
+    }
+    applyXmasMode();
 
     // ---------- webpack access ----------
     let req = null; // set once Discord has finished loading its modules
@@ -547,17 +561,17 @@
             const b = (label, primary, v) => {
                 const el = h("button", { type: "button" }, label);
                 el.style.cssText = "height:28px;padding:0 14px;border:0;border-radius:4px;font:600 12px var(--ig-font,monospace);cursor:pointer;" +
-                    (primary ? "background:#9dbfea;color:#0f1216" : "background:#181818;color:#aab1bd;box-shadow:inset 0 0 0 1px #262626");
+                    (primary ? "background:var(--ig-accent,#9dbfea);color:#0f1216" : "background:var(--ig-input,#181818);color:var(--ig-feature,#aab1bd);box-shadow:inset 0 0 0 1px var(--ig-input-border,#262626)");
                 el.addEventListener("click", () => done(v));
                 return el;
             };
             const ok = b(okLabel || "Send anyway", true, true);
             const box = h("div", { role: "dialog", "aria-modal": "true" },
-                h("div", { style: "height:30px;margin:-14px -14px 12px;padding:0 12px;display:flex;align-items:center;gap:8px;background:rgba(250,250,250,.035);border-bottom:1px solid #161616;border-radius:8px 8px 0 0;font:600 12.5px var(--ig-font,monospace);color:#c8ced8" },
-                    h("i", { style: "width:6px;height:6px;border-radius:2px;background:#f2a9bc;box-shadow:0 0 8px rgba(242,169,188,.7)" }), title),
-                h("div", { style: "font:12px/1.55 var(--ig-font,monospace);color:#aab1bd;white-space:pre-wrap;word-break:break-word" }, text),
+                h("div", { style: "height:30px;margin:-14px -14px 12px;padding:0 12px;display:flex;align-items:center;gap:8px;background:rgba(250,250,250,.035);border-bottom:1px solid var(--ig-child-border,#161616);border-radius:8px 8px 0 0;font:600 12.5px var(--ig-font,monospace);color:var(--ig-title,#c8ced8)" },
+                    h("i", { style: "width:6px;height:6px;border-radius:2px;background:var(--ig-pink,#f2a9bc);box-shadow:0 0 8px var(--ig-pink,#f2a9bc)" }), title),
+                h("div", { style: "font:12px/1.55 var(--ig-font,monospace);color:var(--ig-feature,#aab1bd);white-space:pre-wrap;word-break:break-word" }, text),
                 h("div", { style: "display:flex;justify-content:flex-end;gap:7px;margin-top:16px" }, b(cancelLabel || "Cancel", false, false), ok));
-            box.style.cssText = "width:min(460px,calc(100vw - 32px));padding:14px;border-radius:8px;background:#0f0f0f;border:1px solid #202020;box-shadow:0 2px 12px rgba(0,0,0,.3),0 20px 60px rgba(0,0,0,.5);animation:ig-open .25s cubic-bezier(.2,1.2,.4,1) both";
+            box.style.cssText = "width:min(460px,calc(100vw - 32px));padding:14px;border-radius:8px;background:var(--ig-child,#0f0f0f);border:1px solid var(--ig-border,#202020);box-shadow:0 2px 12px rgba(0,0,0,.3),0 20px 60px rgba(0,0,0,.5);animation:ig-open .25s cubic-bezier(.2,1.2,.4,1) both";
             const wrap = h("div", null, box);
             wrap.style.cssText = "position:fixed;inset:0;z-index:100001;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55)";
             wrap.addEventListener("mousedown", e => { if (e.target === wrap) done(false); });
@@ -937,7 +951,7 @@
     function ensureStyle() {
         if (document.getElementById("blxstncord-style")) return;
         const s = h("style", { id: "blxstncord-style" });
-        s.textContent = CSS + LOGS_CSS + THEMES_CSS + IMGUI_CSS;
+        s.textContent = CSS + LOGS_CSS + THEMES_CSS + IMGUI_CSS + XMAS_CSS;
         (document.head || document.documentElement).append(s);
     }
 
@@ -1034,8 +1048,8 @@
     #blxstncord-panel input[type=range]{accent-color:var(--ig-accent)}
     #blxstncord-panel .fc-btn{height:28px!important;padding:0 12px!important;gap:7px!important;border-radius:var(--ig-r-s)!important;font:600 12px var(--ig-font)!important;
         background:var(--ig-accent)!important;color:#0f1216!important;transform:none!important;filter:none!important;transition:box-shadow .15s,background .15s!important}
-    #blxstncord-panel .fc-btn:hover{background:#b0cbee!important;box-shadow:0 0 12px rgba(var(--ig-accent-rgb),.3)}
-    #blxstncord-panel .fc-btn:active{background:#8aa8ce!important}
+    #blxstncord-panel .fc-btn:hover{background:var(--ig-accent-hover,#b0cbee)!important;box-shadow:0 0 12px rgba(var(--ig-accent-rgb),.3)}
+    #blxstncord-panel .fc-btn:active{background:var(--ig-accent-active,#8aa8ce)!important}
     #blxstncord-panel .fc-btn.sec{background:var(--ig-input)!important;color:var(--ig-feature)!important;box-shadow:inset 0 0 0 1px var(--ig-input-border)}
     #blxstncord-panel .fc-btn.sec:hover{background:var(--ig-input-hover)!important;color:var(--ig-bright)!important;box-shadow:inset 0 0 0 1px var(--ig-hover-border)}
     #blxstncord-panel .fc-btn:disabled{opacity:.45}
@@ -1050,7 +1064,7 @@
         box-shadow:inset 0 0 0 1px var(--ig-input-border);transition:background .15s,box-shadow .15s}
     #blxstncord-panel .fc-switch:hover{background:var(--ig-input-hover)!important;box-shadow:inset 0 0 0 1px var(--ig-hover-border)}
     #blxstncord-panel .fc-switch.on{background:var(--ig-accent)!important;box-shadow:inset 0 0 0 1px var(--ig-accent),0 0 8px rgba(var(--ig-accent-rgb),.35);animation:ig-pop .25s ease}
-    #blxstncord-panel .fc-switch.on:hover{background:#b0cbee!important}
+    #blxstncord-panel .fc-switch.on:hover{background:var(--ig-accent-hover,#b0cbee)!important}
     #blxstncord-panel .fc-knob{all:unset;position:absolute;left:4px;top:1px;width:5px;height:9px;border:solid #0c0c0c;border-width:0 2px 2px 0;transform:rotate(45deg) scale(0);
         transition:transform .15s cubic-bezier(.3,1.6,.5,1)}
     #blxstncord-panel .fc-switch.on .fc-knob{transform:rotate(45deg) scale(1);left:5px!important}
@@ -1218,6 +1232,115 @@
         border:1px solid var(--ig-border);box-shadow:0 2px 12px rgba(0,0,0,.4)!important;color:var(--ig-bright)!important}
     `;
 
+    // ---------- festive Christmas ImGui overlay: winter palette, lights, snow, reindeer across all views ----------
+    const XMAS_CSS = `
+    :root[data-bc-xmas="on"]{
+        --ig-bg:#080c12;--ig-panel:#0c121b;--ig-child:#0b1018;--ig-child-border:#172230;--ig-popup:#101722;--ig-border:#1e2a3b;--ig-hover-border:#3b4f6b;
+        --ig-input:#131b27;--ig-input-hover:#192434;--ig-input-border:#253447;
+        --ig-bright:#f1f6ff;--ig-title:#dce7f7;--ig-feature:#b6c5d9;--ig-feature2:#8596ad;--ig-secondary:#687a92;--ig-subtle:#4b5c73;
+        --ig-accent:#e86472;--ig-accent-rgb:232,100,114;--ig-accent-hover:#f27e8a;--ig-accent-active:#cf5260;
+        --ig-pink:#f4a4be;--ig-danger:#f0757c;--ig-success:#67d691;--ig-caution:#f4ca6c;--ig-frost:#9bd0ff
+    }
+    [data-bc-xmas="on"] #blxstncord-panel{--bc-inset:#080c12}
+    [data-bc-xmas="on"] #blxstncord-panel .ig-window{
+        background:radial-gradient(65% 45% at 12% 0%,rgba(232,100,114,.10),transparent 62%),
+            radial-gradient(55% 45% at 92% 95%,rgba(103,214,145,.08),transparent 62%),
+            radial-gradient(48% 36% at 55% 18%,rgba(155,208,255,.06),transparent 68%),var(--ig-bg);
+        border-left-color:var(--ig-border)
+    }
+    [data-bc-xmas="on"] #blxstncord-panel .ig-snow{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
+    [data-bc-xmas="on"] #blxstncord-panel .ig-side{padding:26px 8px 8px;border-right-color:rgba(155,208,255,.11);background:linear-gradient(180deg,rgba(155,208,255,.025),transparent 28%)}
+    [data-bc-xmas="on"] #blxstncord-panel .ig-content{padding:24px 8px 8px 8px;scrollbar-color:#253447 transparent}
+    [data-bc-xmas="on"] #blxstncord-panel .ig-content>.fc-wrap{background:rgba(11,16,24,.88);border-color:rgba(155,208,255,.11);box-shadow:inset 0 1px 0 rgba(225,240,255,.05)}
+    [data-bc-xmas="on"] #blxstncord-panel .fc-close{top:29px!important;right:14px!important;z-index:4;background:rgba(19,27,39,.92);border-color:var(--ig-input-border)!important}
+    [data-bc-xmas="on"] #blxstncord-panel .fc-top{
+        background:linear-gradient(90deg,rgba(232,100,114,.10),rgba(103,214,145,.06) 52%,rgba(244,202,108,.09)),rgba(240,248,255,.025);
+        border-bottom-color:rgba(155,208,255,.12)
+    }
+    [data-bc-xmas="on"] #blxstncord-panel .ig-brand{position:relative;margin-bottom:14px}
+    [data-bc-xmas="on"] #blxstncord-panel .ig-brand i{background:var(--ig-accent);box-shadow:0 0 10px rgba(var(--ig-accent-rgb),.85),0 0 4px #f4ca6c}
+    [data-bc-xmas="on"] #blxstncord-panel .ig-xmas-hat{width:17px;height:14px;flex:none;margin:-5px -4px 0 -2px;filter:drop-shadow(0 1px 3px rgba(0,0,0,.45))}
+    [data-bc-xmas="on"] #blxstncord-panel .ig-tab:hover{background:rgba(19,27,39,.72);box-shadow:inset 0 0 0 1px rgba(155,208,255,.12)}
+    [data-bc-xmas="on"] #blxstncord-panel .ig-tab.on{background:rgba(var(--ig-accent-rgb),.15);box-shadow:inset 2px 0 0 var(--ig-accent),0 0 14px rgba(var(--ig-accent-rgb),.10)}
+    [data-bc-xmas="on"] #blxstncord-panel .ig-group{color:var(--ig-feature2)}
+    [data-bc-xmas="on"] #blxstncord-panel .fc-group{border-bottom-color:rgba(155,208,255,.12)}
+    [data-bc-xmas="on"] #blxstncord-panel .fc-group>span::before{content:"❄ ";color:var(--ig-frost);opacity:.65;font-size:10px}
+    [data-bc-xmas="on"] #blxstncord-panel .fc-item:hover{background:rgba(19,27,39,.65)!important;border-color:rgba(155,208,255,.16)!important}
+    [data-bc-xmas="on"] #blxstncord-panel .fc-item.open{background:rgba(232,100,114,.045)!important;border-color:rgba(var(--ig-accent-rgb),.28)!important}
+    [data-bc-xmas="on"] #blxstncord-panel .fc-opts{background:rgba(8,12,18,.92);border-color:rgba(155,208,255,.13)}
+    [data-bc-xmas="on"] #blxstncord-panel .fc-row{border-bottom-color:rgba(155,208,255,.09)}
+    [data-bc-xmas="on"] #blxstncord-panel .fc-input,[data-bc-xmas="on"] #blxstncord-panel .fc-select,[data-bc-xmas="on"] #blxstncord-panel .fc-textarea{background:var(--ig-input)!important;border-color:var(--ig-input-border)!important;color:var(--ig-bright)!important}
+    [data-bc-xmas="on"] #blxstncord-panel .fc-cat:hover,[data-bc-xmas="on"] #blxstncord-panel .bl-cat-pill:hover{background:rgba(19,27,39,.75);border-color:rgba(155,208,255,.16)}
+    [data-bc-xmas="on"] #blxstncord-panel .fc-cat.on,[data-bc-xmas="on"] #blxstncord-panel .bl-cat-pill.active{background:rgba(var(--ig-accent-rgb),.16);color:var(--ig-accent)}
+    [data-bc-xmas="on"] #blxstncord-panel .bl-item{background:rgba(13,18,27,.9);border-color:rgba(155,208,255,.1)!important;box-shadow:inset 2px 0 0 var(--ig-danger)}
+    [data-bc-xmas="on"] #blxstncord-panel .bl-item:hover{background:rgba(19,27,39,.95)}
+    [data-bc-xmas="on"] #blxstncord-panel .bt-item{background:rgba(13,18,27,.9);border-color:rgba(155,208,255,.11)}
+    [data-bc-xmas="on"] #blxstncord-panel .bt-item.on{background:rgba(var(--ig-accent-rgb),.07);border-color:rgba(var(--ig-accent-rgb),.36)}
+    [data-bc-xmas="on"] #blxstncord-panel .st-card,[data-bc-xmas="on"] #blxstncord-panel .fc-empty-wrap,[data-bc-xmas="on"] #blxstncord-panel .bt-empty,[data-bc-xmas="on"] #blxstncord-panel .fc-banner{
+        background:rgba(13,18,27,.88);border-color:rgba(155,208,255,.11);box-shadow:inset 0 1px 0 rgba(225,240,255,.04)
+    }
+    [data-bc-xmas="on"] #blxstncord-panel .st-card>header{
+        background:linear-gradient(90deg,rgba(232,100,114,.08),rgba(103,214,145,.05) 55%,rgba(244,202,108,.07)),rgba(255,255,255,.02);
+        border-bottom-color:rgba(155,208,255,.11)
+    }
+    [data-bc-xmas="on"] #blxstncord-panel .st-kv{border-bottom-color:rgba(155,208,255,.08)}
+    [data-bc-xmas="on"] #blxstncord-panel .fc-hero{
+        background:radial-gradient(380px circle at var(--mx) var(--my),rgba(244,202,108,.09),transparent 60%),
+            radial-gradient(70% 100% at 10% 0%,rgba(232,100,114,.14),transparent 62%),
+            radial-gradient(70% 100% at 90% 100%,rgba(103,214,145,.11),transparent 62%),#0c111a!important;
+        border-color:rgba(155,208,255,.14)!important
+    }
+    [data-bc-xmas="on"] #blxstncord-panel .fc-parts{display:block!important}
+    [data-bc-xmas="on"] #blxstncord-panel .fc-parts i{background:radial-gradient(circle,#fff,rgba(244,202,108,.55) 70%,transparent);box-shadow:0 0 6px rgba(244,202,108,.4)}
+    [data-bc-xmas="on"] #blxstncord-panel .fc-avatar::before{background:conic-gradient(#e86472,#f4ca6c,#67d691,#9bd0ff,#e86472)}
+    [data-bc-xmas="on"] #blxstncord-panel .fc-avatar img{border-color:#0c111a}
+    [data-bc-xmas="on"] #blxstncord-panel .fc-pname{
+        background:linear-gradient(90deg,var(--ig-bright) 0,#e86472 95px,#f4ca6c 180px,#67d691 245px,var(--ig-bright) 300px)!important;
+        background-size:300px 100%!important;-webkit-background-clip:text!important;background-clip:text!important
+    }
+    [data-bc-xmas="on"] #blxstncord-panel .fc-project{background:rgba(13,18,27,.88);border-color:rgba(155,208,255,.11)}
+    [data-bc-xmas="on"] #blxstncord-panel .fc-fact{border-bottom-color:rgba(155,208,255,.09)}
+    [data-bc-xmas="on"] #blxstncord-panel .fc-btn{color:#160a0c!important}
+    [data-bc-xmas="on"] #blxstncord-panel .fc-switch.on .fc-knob{border-color:#160a0c}
+    [data-bc-xmas="on"] #blxstncord-panel .ig-user{margin-top:0;border-color:rgba(155,208,255,.14);border-top-color:rgba(225,242,255,.28);background:rgba(13,18,27,.92);box-shadow:inset 0 1px 0 rgba(235,246,255,.12)}
+
+    /* Christmas string lights along top edge */
+    #blxstncord-panel .ig-xmas-lights{position:absolute;top:0;left:0;right:0;height:24px;pointer-events:none;z-index:3;overflow:hidden}
+    #blxstncord-panel .ig-xmas-wire{position:absolute;top:0;left:0;width:100%;height:18px;display:block}
+    #blxstncord-panel .ig-xmas-bulb{position:absolute;transform:translateX(-50%);width:7px;height:11px;display:flex;flex-direction:column;align-items:center}
+    #blxstncord-panel .ig-xmas-bulb::before{content:"";width:5px;height:3px;border-radius:1px 1px 0 0;background:#263241;border:1px solid rgba(255,255,255,.14);border-bottom:0;flex:none}
+    #blxstncord-panel .ig-xmas-bulb i{display:block;width:6px;height:8px;border-radius:3px 3px 4px 4px;background:var(--c,#ffd166);
+        box-shadow:0 0 6px var(--c,#ffd166),0 0 13px color-mix(in srgb,var(--c,#ffd166) 55%,transparent);
+        animation:xmas-twinkle var(--d,2.8s) var(--dl,0s) ease-in-out infinite}
+    @keyframes xmas-twinkle{0%,100%{opacity:.52;filter:brightness(.82);transform:scale(.95)}50%{opacity:1;filter:brightness(1.22);transform:scale(1.06)}}
+
+    /* cute interactive sidebar reindeer peeking above the user card */
+    #blxstncord-panel .ig-reindeer-wrap{position:relative;margin-top:auto;display:flex;flex-direction:column;align-items:center;margin-bottom:-4px;z-index:2;user-select:none}
+    #blxstncord-panel .ig-reindeer{position:relative;display:flex;align-items:center;justify-content:center;width:104px;height:60px;cursor:pointer;
+        transition:transform .24s cubic-bezier(.3,1.5,.5,1);filter:drop-shadow(0 4px 8px rgba(0,0,0,.45))}
+    #blxstncord-panel .ig-reindeer:hover{transform:translateY(-2px) rotate(-2deg)}
+    #blxstncord-panel .ig-reindeer:active{transform:translateY(0) scale(.96)}
+    #blxstncord-panel .ig-reindeer svg{width:96px;height:60px;overflow:visible}
+    #blxstncord-panel .ig-reindeer-eye{transform-box:fill-box;transform-origin:center;animation:xmas-blink 5.2s ease-in-out infinite}
+    #blxstncord-panel .ig-reindeer-nose{animation:xmas-nose 2.2s ease-in-out infinite}
+    #blxstncord-panel .ig-reindeer:hover .ig-reindeer-nose{filter:drop-shadow(0 0 7px #ff4b5c)}
+    #blxstncord-panel .ig-reindeer-say{position:absolute;top:-16px;left:50%;transform:translateX(-50%) translateY(4px);padding:2px 7px;border-radius:999px;
+        background:var(--ig-popup);border:1px solid rgba(232,100,114,.42);color:var(--ig-bright);font:600 9.5px var(--ig-font);white-space:nowrap;
+        opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;box-shadow:0 4px 12px rgba(0,0,0,.45)}
+    #blxstncord-panel .ig-reindeer-wrap.say .ig-reindeer-say,#blxstncord-panel .ig-reindeer-wrap:hover .ig-reindeer-say{opacity:1;transform:translateX(-50%) translateY(0)}
+    #blxstncord-panel .ig-reindeer-puff{position:absolute;left:50%;top:22px;width:4px;height:4px;border-radius:50%;background:#eef6ff;pointer-events:none;
+        animation:xmas-puff .75s ease-out forwards}
+    @keyframes xmas-blink{0%,92%,100%{transform:scaleY(1)}96%{transform:scaleY(.1)}}
+    @keyframes xmas-nose{0%,100%{opacity:.88;filter:drop-shadow(0 0 3px rgba(255,75,92,.65))}50%{opacity:1;filter:drop-shadow(0 0 8px rgba(255,75,92,.95))}}
+    @keyframes xmas-puff{from{opacity:.95;transform:translate(0,0) scale(1)}to{opacity:0;transform:translate(var(--px,12px),var(--py,-18px)) scale(.3)}}
+
+    @media (prefers-reduced-motion:reduce){
+        :root:not([data-bc-motion="on"]) #blxstncord-panel .ig-xmas-bulb i,
+        :root:not([data-bc-motion="on"]) #blxstncord-panel .ig-reindeer-eye,
+        :root:not([data-bc-motion="on"]) #blxstncord-panel .ig-reindeer-nose{animation:none!important}
+    }
+    `;
+
     // ---------- celestial-style window: own sidebar + starfield ----------
     const IG_TABS = [
         ["Mods", "plugins", "Plugins", () => ICON_PLUGINS, () => plugins.size],
@@ -1259,8 +1382,148 @@
         return badge;
     }
 
+    function buildXmasLights() {
+        const ns = "http://www.w3.org/2000/svg";
+        const wire = document.createElementNS(ns, "svg");
+        wire.setAttribute("class", "ig-xmas-wire");
+        wire.setAttribute("viewBox", "0 0 1000 18");
+        wire.setAttribute("preserveAspectRatio", "none");
+        let d = "M0,2";
+        const loops = 10, step = 1000 / loops;
+        for (let i = 0; i < loops; i++) {
+            const x1 = i * step + step * 0.5, x2 = (i + 1) * step;
+            d += " Q" + x1.toFixed(0) + ",11 " + x2.toFixed(0) + ",2";
+        }
+        const path = document.createElementNS(ns, "path");
+        path.setAttribute("d", d);
+        path.setAttribute("fill", "none");
+        path.setAttribute("stroke", "#1e2c3a");
+        path.setAttribute("stroke-width", "1.4");
+        wire.append(path);
+
+        const colors = ["#ff5c6c", "#ffd166", "#5ce08d", "#7ec8ff", "#ff9ebb"];
+        const bulbs = [];
+        const count = 24;
+        for (let i = 0; i < count; i++) {
+            const pct = 2.5 + (i * (95 / (count - 1)));
+            // follow the wire sag (loops across 0..100%)
+            const phase = ((pct / 100) * loops) % 1;
+            const sag = 2 + 4.5 * Math.sin(phase * Math.PI);
+            const b = h("span", {
+                class: "ig-xmas-bulb",
+                style: "left:" + pct.toFixed(2) + "%;top:" + sag.toFixed(1) + "px;--c:" + colors[i % colors.length] +
+                    ";--d:" + (2.4 + (i % 4) * 0.35).toFixed(2) + "s;--dl:" + (-((i * 0.45) % 2.8)).toFixed(2) + "s"
+            }, h("i"));
+            bulbs.push(b);
+        }
+        return h("div", { class: "ig-xmas-lights", "aria-hidden": "true" }, wire, ...bulbs);
+    }
+
+    function buildSantaHat() {
+        const ns = "http://www.w3.org/2000/svg";
+        const svg = document.createElementNS(ns, "svg");
+        svg.setAttribute("class", "ig-xmas-hat");
+        svg.setAttribute("viewBox", "0 0 24 20");
+        svg.setAttribute("aria-hidden", "true");
+        const mk = (tag, attrs) => {
+            const el = document.createElementNS(ns, tag);
+            for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+            return el;
+        };
+        svg.append(
+            mk("path", { d: "M3 14 C5 5, 13 2, 20 7 L16 14 Z", fill: "#e86472" }),
+            mk("path", { d: "M2 13.5 C7 12, 13 12, 17.5 13.5", fill: "none", stroke: "#f1f6ff", "stroke-width": "3.2", "stroke-linecap": "round" }),
+            mk("circle", { cx: "20.2", cy: "7.5", r: "2.3", fill: "#f1f6ff" })
+        );
+        return svg;
+    }
+
+    function buildReindeer() {
+        const ns = "http://www.w3.org/2000/svg";
+        const svg = document.createElementNS(ns, "svg");
+        svg.setAttribute("viewBox", "0 0 110 68");
+        svg.setAttribute("aria-hidden", "true");
+        const mk = (tag, attrs) => {
+            const el = document.createElementNS(ns, tag);
+            for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+            return el;
+        };
+        // antlers
+        svg.append(
+            mk("path", { d: "M41 24 C36 16, 30 10, 26 5 M34 15 C28 15, 24 12, 22 9 M37 18 C39 12, 39 8, 37 5", fill: "none", stroke: "#cca06e", "stroke-width": "2.8", "stroke-linecap": "round" }),
+            mk("path", { d: "M69 24 C74 16, 80 10, 84 5 M76 15 C82 15, 86 12, 88 9 M73 18 C71 12, 71 8, 73 5", fill: "none", stroke: "#cca06e", "stroke-width": "2.8", "stroke-linecap": "round" }),
+            // tiny holly berry accent on left antler
+            mk("circle", { cx: "28", cy: "12", r: "2.1", fill: "#67d691" }),
+            mk("circle", { cx: "30.8", cy: "13.2", r: "1.8", fill: "#e86472" }),
+            // ears
+            mk("ellipse", { cx: "33", cy: "29", rx: "8", ry: "4.5", transform: "rotate(-22 33 29)", fill: "#8b583b" }),
+            mk("ellipse", { cx: "33", cy: "29", rx: "4.8", ry: "2.3", transform: "rotate(-22 33 29)", fill: "#d9a484" }),
+            mk("ellipse", { cx: "77", cy: "29", rx: "8", ry: "4.5", transform: "rotate(22 77 29)", fill: "#8b583b" }),
+            mk("ellipse", { cx: "77", cy: "29", rx: "4.8", ry: "2.3", transform: "rotate(22 77 29)", fill: "#d9a484" }),
+            // body / scarf peeking over the user card
+            mk("path", { d: "M37 50 Q55 44 73 50 L77 65 L33 65 Z", fill: "#8b583b" }),
+            mk("rect", { x: "35", y: "49", width: "40", height: "9", rx: "4.5", fill: "#e86472" }),
+            mk("rect", { x: "42", y: "49", width: "5", height: "9", fill: "#f1f6ff" }),
+            mk("rect", { x: "55", y: "49", width: "5", height: "9", fill: "#f1f6ff" }),
+            mk("rect", { x: "66", y: "49", width: "4", height: "9", fill: "#f1f6ff" }),
+            mk("path", { d: "M63 55 L69 65 L61 65 L58 56 Z", fill: "#d44b5a" }),
+            // head + snout
+            mk("rect", { x: "35", y: "21", width: "40", height: "31", rx: "16", fill: "#9e6847" }),
+            mk("ellipse", { cx: "55", cy: "42", rx: "15.5", ry: "10.5", fill: "#ebd3b8" }),
+            // rosy cheeks
+            mk("ellipse", { cx: "40", cy: "39", rx: "3.2", ry: "1.8", fill: "rgba(232,100,114,.38)" }),
+            mk("ellipse", { cx: "70", cy: "39", rx: "3.2", ry: "1.8", fill: "rgba(232,100,114,.38)" }),
+            // blinking eyes
+            mk("ellipse", { class: "ig-reindeer-eye", cx: "45.5", cy: "32.5", rx: "2.4", ry: "2.9", fill: "#16100d" }),
+            mk("ellipse", { class: "ig-reindeer-eye", cx: "64.5", cy: "32.5", rx: "2.4", ry: "2.9", fill: "#16100d" }),
+            mk("circle", { cx: "44.8", cy: "31.4", r: "0.9", fill: "#ffffff" }),
+            mk("circle", { cx: "63.8", cy: "31.4", r: "0.9", fill: "#ffffff" }),
+            // smile
+            mk("path", { d: "M51.5 45.5 Q55 48.2 58.5 45.5", fill: "none", stroke: "#5c3b28", "stroke-width": "1.4", "stroke-linecap": "round" }),
+            // glowing Rudolph nose
+            mk("circle", { class: "ig-reindeer-nose", cx: "55", cy: "40.5", r: "4.3", fill: "#ff4b5c" }),
+            mk("circle", { cx: "53.6", cy: "39.1", r: "1.3", fill: "#ffd4d9" }),
+            // hooves gripping the card top
+            mk("rect", { x: "38", y: "60", width: "9", height: "6", rx: "3", fill: "#3b251a" }),
+            mk("rect", { x: "63", y: "60", width: "9", height: "6", rx: "3", fill: "#3b251a" })
+        );
+
+        const lines = ["ho ho ho!", "*nose glows*", "merry xmas!", "stay frosty *", "jingle bells~"];
+        let idx = 0, hideTimer = 0;
+        const say = h("div", { class: "ig-reindeer-say" }, lines[0]);
+        const btnEl = h("div", { class: "ig-reindeer", role: "button", tabindex: "0", title: "Click Rudolph!" }, svg);
+        const wrap = h("div", { class: "ig-reindeer-wrap" }, say, btnEl);
+
+        const boop = () => {
+            idx = (idx + 1) % lines.length;
+            say.textContent = lines[idx];
+            wrap.classList.add("say");
+            clearTimeout(hideTimer);
+            hideTimer = setTimeout(() => wrap.classList.remove("say"), 2200);
+            if (motionOK()) {
+                for (let i = 0; i < 7; i++) {
+                    const ang = (-Math.PI * 0.9) + (Math.random() * Math.PI * 0.8);
+                    const dist = 16 + Math.random() * 22;
+                    const p = h("span", {
+                        class: "ig-reindeer-puff",
+                        style: "--px:" + (Math.cos(ang) * dist).toFixed(1) + "px;--py:" + (Math.sin(ang) * dist).toFixed(1) + "px"
+                    });
+                    wrap.append(p);
+                    setTimeout(() => p.remove(), 780);
+                }
+            }
+        };
+        btnEl.addEventListener("click", boop);
+        btnEl.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); boop(); } });
+        return wrap;
+    }
+
     function igWindow(content) {
-        const side = h("div", { class: "ig-side" }, h("div", { class: "ig-brand" }, h("i"), "bee", h("b", null, "cord")));
+        const xmas = isXmasOn();
+        const brand = xmas
+            ? h("div", { class: "ig-brand" }, buildSantaHat(), h("i"), "bee", h("b", null, "cord"))
+            : h("div", { class: "ig-brand" }, h("i"), "bee", h("b", null, "cord"));
+        const side = h("div", { class: "ig-side" }, brand);
         let sec = null;
         for (const [section, view, label, icon, count] of IG_TABS) {
             if (section !== sec) { if (sec) side.append(h("div", { class: "ig-gap" })); side.append(h("div", { class: "ig-sec" }, section)); sec = section; }
@@ -1277,18 +1540,101 @@
         if (!ava.firstChild) ava.textContent = "B";
         let uname = "beecord";
         try { const n = document.querySelector('[class*="panels"] [class*="nameTag"] [class*="title"], [class*="panelTitleContainer"]'); if (n && n.textContent.trim()) uname = n.textContent.trim(); } catch { }
+        if (xmas) side.append(buildReindeer());
         side.append(h("div", { class: "ig-user" }, ava, h("div", { class: "ig-utxt" }, h("b", null, uname), h("small", null, h("em", null, "user"), " · " + running + "/" + plugins.size + " on"))));
         side.append(buildVersionBadge());
         const stars = h("canvas", { class: "ig-stars" });
-        const win = h("div", { class: "ig-window" }, stars, side, h("div", { class: "ig-content" }, content));
+        const kids = [stars, side, h("div", { class: "ig-content" }, content)];
+        let snowCanvas = null;
+        if (xmas) {
+            snowCanvas = h("canvas", { class: "ig-snow" });
+            kids.push(snowCanvas, buildXmasLights());
+        }
+        const win = h("div", { class: "ig-window" }, ...kids);
         startStars(stars);
+        if (snowCanvas) startSnow(snowCanvas);
         return win;
+    }
+
+    // gentle falling snow across the whole panel (soft flakes + occasional tiny 6-point crystal)
+    function startSnow(canvas) {
+        const flakes = Array.from({ length: 48 }, (_, i) => ({
+            x: Math.random(),
+            y: Math.random(),
+            r: i % 6 === 0 ? (2.6 + Math.random() * 1.4) : (1.0 + Math.random() * 1.7),
+            vy: 14 + Math.random() * 20,
+            sway: 0.5 + Math.random() * 1.1,
+            drift: 8 + Math.random() * 14,
+            ph: Math.random() * 6.283,
+            rot: Math.random() * 6.283,
+            vr: (Math.random() - 0.5) * 0.6,
+            a: 0.14 + Math.random() * 0.30,
+            crystal: i % 6 === 0
+        }));
+        let last = performance.now(), raf = 0;
+        const ctx = canvas.getContext("2d");
+        const drawCrystal = (x, y, r, rot, alpha) => {
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(rot);
+            ctx.strokeStyle = "rgba(225,242,255," + alpha + ")";
+            ctx.lineWidth = 0.85;
+            for (let k = 0; k < 3; k++) {
+                ctx.rotate(Math.PI / 3);
+                ctx.beginPath();
+                ctx.moveTo(-r, 0);
+                ctx.lineTo(r, 0);
+                ctx.stroke();
+            }
+            ctx.restore();
+        };
+        const renderStatic = () => {
+            const dpr = Math.min(2, window.devicePixelRatio || 1), w = canvas.clientWidth, hgt = canvas.clientHeight;
+            if (!w || !hgt) return;
+            canvas.width = Math.round(w * dpr); canvas.height = Math.round(hgt * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.clearRect(0, 0, w, hgt);
+            for (const f of flakes) {
+                const px = f.x * w, py = f.y * hgt;
+                if (f.crystal) drawCrystal(px, py, f.r, f.rot, f.a * 0.9);
+                else { ctx.fillStyle = "rgba(235,245,255," + f.a + ")"; ctx.beginPath(); ctx.arc(px, py, f.r, 0, 6.283); ctx.fill(); }
+            }
+        };
+        const frame = now => {
+            if (!canvas.isConnected) { cancelAnimationFrame(raf); raf = 0; return; }
+            if (document.hidden) { last = now; raf = requestAnimationFrame(frame); return; }
+            const dt = Math.min(0.05, (now - last) / 1000); last = now;
+            const dpr = Math.min(2, window.devicePixelRatio || 1), w = canvas.clientWidth, hgt = canvas.clientHeight;
+            if (w && hgt) {
+                if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(hgt * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(hgt * dpr); }
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                ctx.clearRect(0, 0, w, hgt);
+                const t = now / 1000;
+                for (const f of flakes) {
+                    f.y += (f.vy * dt) / Math.max(1, hgt);
+                    f.rot += f.vr * dt;
+                    if (f.y > 1.03) { f.y = -0.03; f.x = Math.random(); }
+                    const px = (f.x * w) + Math.sin(t * f.sway + f.ph) * f.drift;
+                    const py = f.y * hgt;
+                    if (f.crystal) drawCrystal(px, py, f.r, f.rot, f.a);
+                    else {
+                        ctx.fillStyle = "rgba(235,245,255," + f.a + ")";
+                        ctx.beginPath();
+                        ctx.arc(px, py, f.r, 0, 6.283);
+                        ctx.fill();
+                    }
+                }
+            }
+            raf = requestAnimationFrame(frame);
+        };
+        if (motionOK()) raf = requestAnimationFrame(frame);
+        else setTimeout(renderStatic, 0);
     }
 
     // twinkling stars + occasional meteor (port of celestial's Stars widget, 70 stars, 30% accent tinted)
     function startStars(canvas) {
         const rnd = (() => { let s = 0x5EED; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); })();
-        const stars = Array.from({ length: 70 }, () => ({ x: rnd(), y: rnd(), r: 0.55 + rnd() * 0.75, sp: 0.6 + rnd() * 1.8, ph: rnd() * 6.283, tint: rnd() < 0.3, glint: rnd() < 0.08 }));
+        const stars = Array.from({ length: 70 }, () => ({ x: rnd(), y: rnd(), r: 0.55 + rnd() * 0.75, sp: 0.6 + rnd() * 1.8, ph: rnd() * 6.283, tint: rnd() < 0.3, gold: rnd() < 0.14, glint: rnd() < 0.08 }));
         let meteor = null, nextMeteor = 1.5, last = performance.now(), raf = 0;
         const ctx = canvas.getContext("2d");
         const frame = now => {
@@ -1301,12 +1647,16 @@
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
             ctx.clearRect(0, 0, w, hgt);
             const t = now / 1000;
+            const xmas = isXmasOn();
             for (const s of stars) {
                 const tw = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * s.sp + s.ph));
-                ctx.fillStyle = s.tint ? "rgba(157,191,234," + (0.55 * tw) + ")" : "rgba(250,250,250," + (0.32 * tw) + ")";
+                ctx.fillStyle = xmas && s.gold
+                    ? "rgba(244,202,108," + (0.52 * tw) + ")"
+                    : s.tint ? "rgba(157,191,234," + (0.55 * tw) + ")" : "rgba(250,250,250," + (0.32 * tw) + ")";
                 ctx.beginPath(); ctx.arc(s.x * w, s.y * hgt, s.r, 0, 6.283); ctx.fill();
                 if (s.glint && tw > 0.8) {
-                    ctx.strokeStyle = "rgba(157,191,234," + (0.35 * (tw - 0.8) * 5) + ")"; ctx.lineWidth = 0.6;
+                    ctx.strokeStyle = xmas && s.gold ? "rgba(244,202,108," + (0.35 * (tw - 0.8) * 5) + ")" : "rgba(157,191,234," + (0.35 * (tw - 0.8) * 5) + ")";
+                    ctx.lineWidth = 0.6;
                     ctx.beginPath(); ctx.moveTo(s.x * w - 3, s.y * hgt); ctx.lineTo(s.x * w + 3, s.y * hgt); ctx.moveTo(s.x * w, s.y * hgt - 3); ctx.lineTo(s.x * w, s.y * hgt + 3); ctx.stroke();
                 }
             }
@@ -1322,7 +1672,8 @@
                 meteor.age += dt; meteor.x += meteor.dx * meteor.sp * dt; meteor.y += meteor.dy * meteor.sp * dt;
                 const a = Math.sin(Math.min(1, meteor.age / meteor.life) * Math.PI);
                 const g = ctx.createLinearGradient(meteor.x, meteor.y, meteor.x - meteor.dx * meteor.len, meteor.y - meteor.dy * meteor.len);
-                g.addColorStop(0, "rgba(220,232,248," + (0.8 * a) + ")"); g.addColorStop(1, "rgba(157,191,234,0)");
+                g.addColorStop(0, xmas ? "rgba(255,236,195," + (0.8 * a) + ")" : "rgba(220,232,248," + (0.8 * a) + ")");
+                g.addColorStop(1, xmas ? "rgba(232,100,114,0)" : "rgba(157,191,234,0)");
                 ctx.strokeStyle = g; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(meteor.x, meteor.y);
                 ctx.lineTo(meteor.x - meteor.dx * meteor.len, meteor.y - meteor.dy * meteor.len); ctx.stroke();
                 if (meteor.age >= meteor.life) meteor = null;
@@ -2241,13 +2592,18 @@
             h("div", { class: "st-none" }, "Safe mode starts Discord with beecord's panel only (no plugins, no themes). If Discord won't open at all, run data\\safe-mode.bat in the beecord folder."));
 
         const motionOn = getMotionPref() === "on";
+        const xmasOn = isXmasOn();
         const appearance = card("Appearance",
+            okv("christmas theme", xmasOn, "on (snow, lights & reindeer)", "off"),
             okv("animations", motionOn, "smooth (always on)", "following system"),
             h("div", { class: "st-actions" },
+                tool(xmasOn ? "Turn off Christmas theme" : "Turn on Christmas theme", ICO.sparkles, () => {
+                    applyXmasMode(!xmasOn); refreshPanel();
+                }, true),
                 tool(motionOn ? "Follow system reduce-motion" : "Always keep animations smooth", ICO.sparkles, () => {
                     applyMotion(motionOn ? "system" : "on"); refreshPanel();
                 }, true)),
-            h("div", { class: "st-none" }, "beecord's menus, the Spotify card and the starfield animate at your monitor's refresh rate. “Follow system” obeys your OS “reduce motion” setting instead (which turns these off)."));
+            h("div", { class: "st-none" }, "beecord's menus, Christmas snow/lights, the Spotify card and the starfield animate at your monitor's refresh rate. “Follow system” obeys your OS “reduce motion” setting instead (which turns these off)."));
 
         return h("div", panelAttrs(), closeBtn(),
             h("div", { class: "fc-wrap" },
@@ -2676,7 +3032,7 @@
         ensureStyle();
         const t = h("div", { class: "beecord-toast" }, msg);
         t.style.cssText = "position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:100000;padding:8px 16px;" +
-            "border-radius:8px;background:#111;border-left:3px solid " + (color === "#4e5058" ? "#646b78" : (color || "#80d09c")) + ";color:#e8ecf2;" +
+            "border-radius:8px;background:var(--ig-panel,#111);border-left:3px solid " + (color === "#4e5058" ? "var(--ig-secondary,#646b78)" : (color || "var(--ig-success,#80d09c)")) + ";color:var(--ig-bright,#e8ecf2);" +
             "font:500 12px var(--ig-font,monospace);box-shadow:0 2px 12px rgba(0,0,0,.4);pointer-events:none";
         document.querySelectorAll(".beecord-toast").forEach(o => o.remove());
         document.body.append(t);
