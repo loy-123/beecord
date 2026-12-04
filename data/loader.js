@@ -526,7 +526,7 @@ async function pollEvent(wc) {
     const base = ranksServerUrl();
     if (!base || typeof fetch !== "function" || !wc || wc.isDestroyed()) return;
     try {
-        const res = await fetch(base + "/event", { cache: "no-store" });
+        const res = await fetch(base + "/event?_=" + Date.now(), { cache: "no-store" });
         if (!res.ok) return;
         const e = await res.json();
         if (!e || !e.id || e.id === lastEventId) return;
@@ -541,7 +541,7 @@ async function pollState(wc) {
     const base = ranksServerUrl();
     if (!base || typeof fetch !== "function" || !wc || wc.isDestroyed()) return;
     try {
-        const res = await fetch(base + "/state", { cache: "no-store" });
+        const res = await fetch(base + "/state?_=" + Date.now(), { cache: "no-store" });
         if (!res.ok) return;
         const data = await res.json();
         const js = JSON.stringify(data || {});
@@ -558,8 +558,10 @@ function beecordInteract(path, payload) {
 }
 function startEventPoll(wc) {
     eventPollWC = wc;
+    lastEventId = 0;
+    lastStateJson = "";
     pollEvent(wc); pollState(wc);
-    if (!eventPollTimer) eventPollTimer = setInterval(() => { pollEvent(eventPollWC); pollState(eventPollWC); }, 15 * 1000);
+    if (!eventPollTimer) eventPollTimer = setInterval(() => { pollEvent(eventPollWC); pollState(eventPollWC); }, 8 * 1000);
 }
 
 // ---------- themes (Themes plugin) ----------

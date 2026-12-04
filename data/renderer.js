@@ -3657,12 +3657,21 @@
                 ".bc-cd-num{font-size:20px;font-weight:800;color:#fff;font-variant-numeric:tabular-nums;margin-top:2px}" +
                 ".bc-st-host{position:fixed;right:16px;bottom:16px;z-index:" + Z + ";-webkit-app-region:no-drag;display:flex;flex-direction:column;gap:10px;width:260px;max-width:88vw}" +
                 ".bc-card{background:rgba(16,17,21,.97);border:1px solid var(--ig-border,rgba(255,255,255,.08));border-radius:12px;padding:12px;box-shadow:0 12px 40px rgba(0,0,0,.5);font-family:var(--ig-font,'gg sans',sans-serif);color:#eef0f3}" +
-                ".bc-card-h{font-size:13px;font-weight:800;margin-bottom:10px;line-height:1.3}.bc-card-f{font-size:10.5px;color:#9298a0;margin-top:8px}" +
+                ".bc-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:10px}" +
+                ".bc-card-h{font-size:13px;font-weight:800;line-height:1.3;min-width:0;word-break:break-word}" +
+                ".bc-card-x{flex:none;width:20px;height:20px;margin:-2px -3px 0 0;padding:0;border:0;border-radius:6px;background:transparent;color:#8a8f98;font:700 12px/20px var(--ig-font,'gg sans',sans-serif);text-align:center;cursor:pointer;-webkit-app-region:no-drag;transition:background .12s,color .12s}" +
+                ".bc-card-x:hover{background:rgba(255,255,255,.08);color:#fff}" +
+                ".bc-card-f{font-size:10.5px;color:#9298a0;margin-top:8px}" +
                 ".bc-opt{display:block;width:100%;text-align:left;margin:5px 0;padding:8px 10px;border:0;border-radius:8px;background:#23252b;color:#eef0f3;font:600 12px var(--ig-font,'gg sans',sans-serif);cursor:pointer;-webkit-app-region:no-drag;transition:background .12s}" +
                 ".bc-opt:hover{background:var(--bcc,var(--ig-accent,#9dbfea));color:#07101c}.bc-opt.join{text-align:center;background:var(--ig-accent,#9dbfea);color:#07101c;font-weight:800}" +
                 ".bc-res{position:relative;margin:5px 0;height:26px;border-radius:7px;background:#1c1e23;overflow:hidden}" +
+                ".bc-res.me{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ig-accent,#9dbfea) 65%,transparent)}" +
                 ".bc-res-bar{position:absolute;top:0;bottom:0;left:0;background:color-mix(in srgb,var(--ig-accent,#9dbfea) 42%,transparent);transition:width .4s}" +
-                ".bc-res-tx{position:absolute;inset:0;display:flex;align-items:center;padding:0 9px;font-size:11px;font-weight:600}" +
+                ".bc-res-tx{position:absolute;inset:0;display:flex;align-items:center;padding:0 9px;font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
+                ".bc-acts{display:flex;gap:6px;margin-top:8px}" +
+                ".bc-act{flex:1;padding:6px 8px;border:1px solid rgba(255,255,255,.1);border-radius:7px;background:rgba(255,255,255,.05);color:#dfe5ee;font:600 11px var(--ig-font,'gg sans',sans-serif);cursor:pointer;-webkit-app-region:no-drag;transition:background .12s,border-color .12s}" +
+                ".bc-act:hover{background:rgba(255,255,255,.11);border-color:var(--ig-accent,#9dbfea);color:#fff}" +
+                ".bc-act.dim{color:#9aa3b0}" +
                 ".bc-win{text-align:center;padding:9px;border-radius:8px;background:#23252b;font-weight:800;font-size:13px}.bc-win.me{background:var(--ig-accent,#9dbfea);color:#07101c}";
             (document.head || document.documentElement).append(s);
         };
@@ -3704,35 +3713,96 @@
             tick(); cdTimer = setInterval(tick, 1000);
         };
 
+        const cardHead = (title, onClose) => {
+            const top = document.createElement("div"); top.className = "bc-card-top";
+            const hd = document.createElement("div"); hd.className = "bc-card-h"; hd.textContent = title;
+            const x = document.createElement("button"); x.type = "button"; x.className = "bc-card-x"; x.textContent = "✕"; x.title = "Zamknij"; x.setAttribute("aria-label", "Close");
+            x.onclick = onClose;
+            top.append(hd, x);
+            return top;
+        };
+
+        const MAX_POLL_RESETS = 3;
         const renderPoll = (wrap, p) => {
-            if (!p || !p.q) return;
+            if (!p || !p.q || !p.open || LSget("bc_poll_hide_" + p.id) === "1") return;
             const me = myId();
-            const voted = LSget("bc_voted_" + p.id) === "1" || !p.open;
+            const voted = LSget("bc_voted_" + p.id) === "1";
+            const optRaw = LSget("bc_vote_opt_" + p.id, "");
+            const chosenOpt = optRaw !== "" && Number.isInteger(Number(optRaw)) ? Number(optRaw) : null;
+            const prevRaw = LSget("bc_vote_prev_" + p.id, "");
+            const prevOpt = prevRaw !== "" && Number.isInteger(Number(prevRaw)) ? Number(prevRaw) : null;
+            const resetsUsed = Math.max(0, Math.min(MAX_POLL_RESETS, Number(LSget("bc_vote_resets_" + p.id, "0")) || 0));
+            const resetsLeft = Math.max(0, MAX_POLL_RESETS - resetsUsed);
             const total = p.opts.reduce((a, o) => a + (o.n || 0), 0);
+            const closePoll = () => { LSset("bc_poll_hide_" + p.id, "1"); renderAll(lastState); };
             const card = document.createElement("div"); card.className = "bc-card";
-            const hd = document.createElement("div"); hd.className = "bc-card-h"; hd.textContent = "📊 " + p.q; card.append(hd);
+            card.append(cardHead("📊 " + p.q, closePoll));
             p.opts.forEach((o, i) => {
                 if (!voted) {
                     const b = document.createElement("button"); b.className = "bc-opt"; b.textContent = o.t;
-                    b.onclick = () => { if (!me) return; LSset("bc_voted_" + p.id, "1"); emit("cmd:bc:vote:", { pollId: p.id, userId: me, opt: i }); o.n = (o.n || 0) + 1; renderAll(lastState); };
+                    b.onclick = () => {
+                        if (!me) return;
+                        if (prevOpt !== null) {
+                            if (prevOpt !== i) {
+                                if (p.opts[prevOpt]) p.opts[prevOpt].n = Math.max(0, (p.opts[prevOpt].n || 0) - 1);
+                                o.n = (o.n || 0) + 1;
+                            }
+                            LSset("bc_vote_prev_" + p.id, "");
+                        } else {
+                            o.n = (o.n || 0) + 1;
+                        }
+                        LSset("bc_voted_" + p.id, "1");
+                        LSset("bc_vote_opt_" + p.id, String(i));
+                        emit("cmd:bc:vote:", { pollId: p.id, userId: me, opt: i });
+                        renderAll(lastState);
+                    };
                     card.append(b);
                 } else {
                     const pct = total ? Math.round((o.n || 0) * 100 / total) : 0;
-                    const row = document.createElement("div"); row.className = "bc-res";
+                    const isMine = chosenOpt === i;
+                    const row = document.createElement("div"); row.className = "bc-res" + (isMine ? " me" : "");
                     const bar = document.createElement("div"); bar.className = "bc-res-bar"; bar.style.width = pct + "%";
-                    const tx = document.createElement("div"); tx.className = "bc-res-tx"; tx.textContent = o.t + " · " + pct + "% (" + (o.n || 0) + ")";
+                    const tx = document.createElement("div"); tx.className = "bc-res-tx";
+                    tx.textContent = (isMine ? "✓ " : "") + o.t + " · " + pct + "% (" + (o.n || 0) + ")";
                     row.append(bar, tx); card.append(row);
                 }
             });
-            if (voted) { const f = document.createElement("div"); f.className = "bc-card-f"; f.textContent = (p.open ? "zagłosowano — " : "zamknięta — ") + total + " głosów"; card.append(f); }
+            if (voted) {
+                const chosenLabel = chosenOpt !== null && p.opts[chosenOpt] ? p.opts[chosenOpt].t : null;
+                const f = document.createElement("div"); f.className = "bc-card-f";
+                f.textContent = (chosenLabel ? "Wybrano: " + chosenLabel + " · " : "zagłosowano · ") + total + " gł." + (resetsLeft === 0 ? " (limit zmian wykorzystany)" : "");
+                card.append(f);
+                if (resetsLeft > 0) {
+                    const acts = document.createElement("div"); acts.className = "bc-acts";
+                    const rst = document.createElement("button"); rst.type = "button"; rst.className = "bc-act";
+                    rst.textContent = "Zmień wybór (" + resetsLeft + "/" + MAX_POLL_RESETS + ")";
+                    rst.onclick = () => {
+                        if (chosenOpt !== null) LSset("bc_vote_prev_" + p.id, String(chosenOpt));
+                        LSset("bc_vote_resets_" + p.id, String(resetsUsed + 1));
+                        LSset("bc_voted_" + p.id, "0");
+                        LSset("bc_vote_opt_" + p.id, "");
+                        renderAll(lastState);
+                    };
+                    acts.append(rst);
+                    card.append(acts);
+                }
+            } else {
+                const acts = document.createElement("div"); acts.className = "bc-acts";
+                const skip = document.createElement("button"); skip.type = "button"; skip.className = "bc-act dim";
+                skip.textContent = "Zamknij ankietę";
+                skip.onclick = closePoll;
+                acts.append(skip);
+                card.append(acts);
+            }
             wrap.append(card);
         };
 
         const renderGiveaway = (wrap, g) => {
-            if (!g || !g.prize) return;
+            const hideKey = g && g.id ? ("bc_gw_hide_" + g.id + (g.winner ? "_w" : "")) : "";
+            if (!g || !g.prize || (hideKey && LSget(hideKey) === "1")) return;
             const me = myId();
             const card = document.createElement("div"); card.className = "bc-card";
-            const hd = document.createElement("div"); hd.className = "bc-card-h"; hd.textContent = "🎁 " + g.prize; card.append(hd);
+            card.append(cardHead("🎁 " + g.prize, () => { if (hideKey) LSset(hideKey, "1"); renderAll(lastState); }));
             if (g.winner) {
                 const win = document.createElement("div"); win.className = "bc-win" + (g.winner === me ? " me" : ""); win.textContent = g.winner === me ? "🏆 WYGRAŁEŚ!" : "🏆 Zwycięzca wylosowany"; card.append(win);
             } else if (g.open) {

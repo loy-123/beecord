@@ -50,7 +50,8 @@ const CORS = {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type",
-    "Content-Type": "application/json"
+    "Content-Type": "application/json",
+    "Cache-Control": "no-store, no-cache, must-revalidate"
 };
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: CORS });
 
@@ -137,10 +138,25 @@ export default {
             if (!poll.open) return json({ error: "closed" }, 409);
             if (!(opt >= 0 && opt < poll.opts.length)) return json({ error: "bad option" }, 400);
             const vk = "pvote:" + poll.id + ":" + uid;
-            const prev = await env.RANKS.get(vk);
-            if (prev === null) {
+            const prevRaw = await env.RANKS.get(vk);
+            let prevOpt = null, changes = 0;
+            if (prevRaw !== null) {
+                try {
+                    const parsed = JSON.parse(prevRaw);
+                    if (typeof parsed === "number") prevOpt = parsed;
+                    else if (parsed && typeof parsed === "object") { prevOpt = Number(parsed.opt); changes = Number(parsed.changes || 0); }
+                } catch { prevOpt = Number(prevRaw); }
+                if (!Number.isInteger(prevOpt)) prevOpt = null;
+            }
+            if (prevOpt === null) {
                 poll.opts[opt].n = (poll.opts[opt].n || 0) + 1;
-                await env.RANKS.put(vk, String(opt), { expirationTtl: 2592000 });
+                await env.RANKS.put(vk, JSON.stringify({ opt, changes: 0 }), { expirationTtl: 2592000 });
+                await env.RANKS.put("poll", JSON.stringify(poll));
+            } else if (prevOpt !== opt) {
+                if (changes >= 3) return json({ error: "vote change limit reached", poll }, 409);
+                if (poll.opts[prevOpt]) poll.opts[prevOpt].n = Math.max(0, (poll.opts[prevOpt].n || 0) - 1);
+                poll.opts[opt].n = (poll.opts[opt].n || 0) + 1;
+                await env.RANKS.put(vk, JSON.stringify({ opt, changes: changes + 1 }), { expirationTtl: 2592000 });
                 await env.RANKS.put("poll", JSON.stringify(poll));
             }
             return json({ ok: true, poll });
