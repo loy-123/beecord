@@ -92,6 +92,7 @@
         const p = pref || getMotionPref();
         try { localStorage.setItem(MOTION_KEY, p); } catch { }
         try { document.documentElement.setAttribute("data-bc-motion", p === "system" ? "system" : "on"); } catch { }
+        try { if (typeof syncGlobalXmas === "function") syncGlobalXmas(); } catch { }
     }
     // true when beecord should animate right now (forced on, or the OS isn't asking to reduce motion)
     const motionOK = () => getMotionPref() === "on" || !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -102,6 +103,7 @@
     function applyXmasMode(on) {
         if (typeof on === "boolean") { config.flags.xmasUi = on; save(); }
         try { document.documentElement.setAttribute("data-bc-xmas", isXmasOn() ? "on" : "off"); } catch { }
+        try { if (typeof syncGlobalXmas === "function") syncGlobalXmas(); } catch { }
     }
     applyXmasMode();
 
@@ -1332,14 +1334,20 @@
     [data-bc-xmas="on"] #blxstncord-panel .fc-switch.on .fc-knob{border-color:#160a0c}
     [data-bc-xmas="on"] #blxstncord-panel .ig-user{margin-top:0;border-color:rgba(155,208,255,.14);border-top-color:rgba(225,242,255,.28);background:rgba(13,18,27,.92);box-shadow:inset 0 1px 0 rgba(235,246,255,.12)}
 
-    /* Christmas string lights along top edge */
-    #blxstncord-panel .ig-xmas-lights{position:absolute;top:0;left:0;right:0;height:24px;pointer-events:none;z-index:3;overflow:hidden}
-    #blxstncord-panel .ig-xmas-wire{position:absolute;top:0;left:0;width:100%;height:18px;display:block}
-    #blxstncord-panel .ig-xmas-bulb{position:absolute;transform:translateX(-50%);width:7px;height:11px;display:flex;flex-direction:column;align-items:center}
-    #blxstncord-panel .ig-xmas-bulb::before{content:"";width:5px;height:3px;border-radius:1px 1px 0 0;background:#263241;border:1px solid rgba(255,255,255,.14);border-bottom:0;flex:none}
-    #blxstncord-panel .ig-xmas-bulb i{display:block;width:6px;height:8px;border-radius:3px 3px 4px 4px;background:var(--c,#ffd166);
+    /* Christmas string lights along top edge (both inside the panel and across Discord's top frame) */
+    #blxstncord-panel .ig-xmas-lights,#bc-global-lights{position:absolute;top:0;left:0;right:0;height:24px;pointer-events:none;z-index:3;overflow:hidden}
+    #bc-global-lights{position:fixed;top:0;left:72px;right:148px;height:22px;z-index:9991}
+    #bc-global-snow{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:9990;display:block}
+    #bc-home-santa-hat{position:absolute;top:-2px;right:6px;width:20px;height:16px;pointer-events:none;z-index:4;transform:rotate(18deg);filter:drop-shadow(0 2px 3px rgba(0,0,0,.55))}
+    [data-bc-xmas="off"] #bc-global-lights,[data-bc-xmas="off"] #bc-global-snow,[data-bc-xmas="off"] #bc-home-santa-hat{display:none!important}
+    #blxstncord-panel .ig-xmas-wire,#bc-global-lights .ig-xmas-wire{position:absolute;top:0;left:0;width:100%;height:18px;display:block}
+    #blxstncord-panel .ig-xmas-bulb,#bc-global-lights .ig-xmas-bulb{position:absolute;transform:translateX(-50%);width:7px;height:11px;display:flex;flex-direction:column;align-items:center}
+    #bc-global-lights .ig-xmas-bulb{transform:translateX(-50%) scale(.88)}
+    #blxstncord-panel .ig-xmas-bulb::before,#bc-global-lights .ig-xmas-bulb::before{content:"";width:5px;height:3px;border-radius:1px 1px 0 0;background:#263241;border:1px solid rgba(255,255,255,.14);border-bottom:0;flex:none}
+    #blxstncord-panel .ig-xmas-bulb i,#bc-global-lights .ig-xmas-bulb i{display:block;width:6px;height:8px;border-radius:3px 3px 4px 4px;background:var(--c,#ffd166);
         box-shadow:0 0 6px var(--c,#ffd166);will-change:opacity;
         animation:xmas-twinkle var(--d,2.8s) var(--dl,0s) ease-in-out infinite}
+    #bc-global-lights .ig-xmas-bulb i{box-shadow:0 0 5px var(--c,#ffd166);opacity:.88}
     @keyframes xmas-twinkle{0%,100%{opacity:.48}50%{opacity:1}}
 
     /* cute interactive sidebar reindeer peeking above the user card */
@@ -1363,6 +1371,7 @@
 
     @media (prefers-reduced-motion:reduce){
         :root:not([data-bc-motion="on"]) #blxstncord-panel .ig-xmas-bulb i,
+        :root:not([data-bc-motion="on"]) #bc-global-lights .ig-xmas-bulb i,
         :root:not([data-bc-motion="on"]) #blxstncord-panel .ig-reindeer-eye,
         :root:not([data-bc-motion="on"]) #blxstncord-panel .ig-reindeer-nose{animation:none!important}
     }
@@ -1409,14 +1418,15 @@
         return badge;
     }
 
-    function buildXmasLights() {
+    function buildXmasLights(opts) {
+        const o = opts || {};
         const ns = "http://www.w3.org/2000/svg";
         const wire = document.createElementNS(ns, "svg");
         wire.setAttribute("class", "ig-xmas-wire");
         wire.setAttribute("viewBox", "0 0 1000 18");
         wire.setAttribute("preserveAspectRatio", "none");
         let d = "M0,2";
-        const loops = 10, step = 1000 / loops;
+        const loops = o.loops || 10, step = 1000 / loops;
         for (let i = 0; i < loops; i++) {
             const x1 = i * step + step * 0.5, x2 = (i + 1) * step;
             d += " Q" + x1.toFixed(0) + ",11 " + x2.toFixed(0) + ",2";
@@ -1430,7 +1440,7 @@
 
         const colors = ["#ff5c6c", "#ffd166", "#5ce08d", "#7ec8ff", "#ff9ebb"];
         const bulbs = [];
-        const count = 24;
+        const count = o.count || 24;
         for (let i = 0; i < count; i++) {
             const pct = 2.5 + (i * (95 / (count - 1)));
             // follow the wire sag (loops across 0..100%)
@@ -1443,7 +1453,9 @@
             }, h("i"));
             bulbs.push(b);
         }
-        return h("div", { class: "ig-xmas-lights", "aria-hidden": "true" }, wire, ...bulbs);
+        const wrap = h("div", { class: "ig-xmas-lights", "aria-hidden": "true" }, wire, ...bulbs);
+        if (o.id) wrap.id = o.id;
+        return wrap;
     }
 
     function buildSantaHat() {
@@ -1608,22 +1620,27 @@
         return win;
     }
 
-    // gentle falling snow across the whole panel (soft flakes + occasional tiny 6-point crystal, capped ~30fps)
-    function startSnow(canvas) {
-        const flakes = Array.from({ length: 42 }, (_, i) => ({
+    // gentle falling snow across the panel or the full Discord window (capped ~30fps, pauses when hidden)
+    function startSnow(canvas, opts) {
+        const o = opts || {};
+        const maxDpr = o.maxDpr || 1.5;
+        const alphaMin = o.alphaMin != null ? o.alphaMin : 0.14;
+        const alphaSpan = o.alphaSpan != null ? o.alphaSpan : 0.30;
+        const pauseWhenPanel = !!o.pauseWhenPanel;
+        const flakes = Array.from({ length: o.count || 42 }, (_, i) => ({
             x: Math.random(),
             y: Math.random(),
-            r: i % 6 === 0 ? (2.6 + Math.random() * 1.4) : (1.0 + Math.random() * 1.7),
-            vy: 14 + Math.random() * 20,
+            r: i % 6 === 0 ? (2.5 + Math.random() * 1.3) : (1.0 + Math.random() * 1.6),
+            vy: (o.speedMin || 14) + Math.random() * (o.speedSpan || 20),
             sway: 0.5 + Math.random() * 1.1,
             drift: 8 + Math.random() * 14,
             ph: Math.random() * 6.283,
             rot: Math.random() * 6.283,
             vr: (Math.random() - 0.5) * 0.6,
-            a: 0.14 + Math.random() * 0.30,
+            a: alphaMin + Math.random() * alphaSpan,
             crystal: i % 6 === 0
         }));
-        let last = performance.now(), raf = 0;
+        let last = performance.now(), raf = 0, stopped = false, resizeTimer = 0;
         const ctx = canvas.getContext("2d");
         const drawCrystal = (x, y, r, rot, alpha) => {
             ctx.save();
@@ -1641,7 +1658,8 @@
             ctx.restore();
         };
         const renderStatic = () => {
-            const dpr = Math.min(1.5, window.devicePixelRatio || 1), w = canvas.clientWidth, hgt = canvas.clientHeight;
+            if (stopped || !canvas.isConnected) return;
+            const dpr = Math.min(maxDpr, window.devicePixelRatio || 1), w = canvas.clientWidth, hgt = canvas.clientHeight;
             if (!w || !hgt) return;
             canvas.width = Math.round(w * dpr); canvas.height = Math.round(hgt * dpr);
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1652,11 +1670,25 @@
                 else { ctx.fillStyle = "rgba(235,245,255," + f.a + ")"; ctx.beginPath(); ctx.arc(px, py, f.r, 0, 6.283); ctx.fill(); }
             }
         };
+        const onResize = () => {
+            clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(renderStatic, 150);
+        };
+        canvas.__stopSnow = () => {
+            stopped = true;
+            if (raf) { cancelAnimationFrame(raf); raf = 0; }
+            clearTimeout(resizeTimer);
+            window.removeEventListener("resize", onResize);
+        };
         const frame = now => {
-            if (!canvas.isConnected) { cancelAnimationFrame(raf); raf = 0; return; }
-            if (document.hidden || now - last < 32) { if (document.hidden) last = now; raf = requestAnimationFrame(frame); return; }
+            if (stopped || !canvas.isConnected) { canvas.__stopSnow(); return; }
+            if (document.hidden || (pauseWhenPanel && panel && panel.isConnected) || now - last < 33) {
+                if (document.hidden || (pauseWhenPanel && panel && panel.isConnected)) last = now;
+                raf = requestAnimationFrame(frame);
+                return;
+            }
             const dt = Math.min(0.06, (now - last) / 1000); last = now;
-            const dpr = Math.min(1.5, window.devicePixelRatio || 1), w = canvas.clientWidth, hgt = canvas.clientHeight;
+            const dpr = Math.min(maxDpr, window.devicePixelRatio || 1), w = canvas.clientWidth, hgt = canvas.clientHeight;
             if (w && hgt) {
                 if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(hgt * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(hgt * dpr); }
                 ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1680,7 +1712,53 @@
             raf = requestAnimationFrame(frame);
         };
         if (motionOK()) raf = requestAnimationFrame(frame);
-        else setTimeout(renderStatic, 0);
+        else { window.addEventListener("resize", onResize); setTimeout(renderStatic, 0); }
+    }
+
+    function ensureHomeSantaHat() {
+        const active = !SAFE_MODE && isXmasOn();
+        const existing = document.getElementById("bc-home-santa-hat");
+        if (!active) { if (existing) existing.remove(); return; }
+        const home = document.querySelector('[data-list-item-id="guildsnav___home"]');
+        if (!home) { if (existing && !existing.isConnected) existing.remove(); return; }
+        const row = home.closest('[class*="listItem_"]') || home;
+        if (existing && existing.parentElement === row) return;
+        if (existing) existing.remove();
+        if (getComputedStyle(row).position === "static") row.style.position = "relative";
+        const hat = buildSantaHat();
+        hat.id = "bc-home-santa-hat";
+        row.append(hat);
+    }
+
+    function syncGlobalXmas() {
+        const active = !SAFE_MODE && isXmasOn();
+        const lightsEl = document.getElementById("bc-global-lights");
+        const snowEl = document.getElementById("bc-global-snow");
+        if (!active) {
+            if (lightsEl) lightsEl.remove();
+            if (snowEl) {
+                try { if (snowEl.__stopSnow) snowEl.__stopSnow(); } catch { }
+                snowEl.remove();
+            }
+            ensureHomeSantaHat();
+            return;
+        }
+        ensureStyle();
+        const wantMotion = motionOK() ? "1" : "0";
+        if (!snowEl || snowEl.dataset.motion !== wantMotion) {
+            if (snowEl) {
+                try { if (snowEl.__stopSnow) snowEl.__stopSnow(); } catch { }
+                snowEl.remove();
+            }
+            const c = h("canvas", { id: "bc-global-snow", "aria-hidden": "true" });
+            c.dataset.motion = wantMotion;
+            document.documentElement.append(c);
+            startSnow(c, { count: 48, maxDpr: 1.25, alphaMin: 0.08, alphaSpan: 0.16, pauseWhenPanel: true });
+        }
+        if (!lightsEl) {
+            document.documentElement.append(buildXmasLights({ id: "bc-global-lights", loops: 16, count: 36 }));
+        }
+        ensureHomeSantaHat();
     }
 
     // twinkling stars + occasional meteor (port of celestial's Stars widget, 70 stars, 30% accent tinted, capped ~30fps)
@@ -2450,6 +2528,7 @@
     function setThemeOn(id, value) {
         config.themes = config.themes.filter(x => x !== id);
         if (value) config.themes.push(id);
+        if (id === XMAS_THEME) applyXmasMode(!!value);
         save();
         applyThemes();
         drawThemes();
@@ -3176,6 +3255,7 @@
 
     function tick() {
         if (document.hidden) return;
+        try { syncGlobalXmas(); } catch { }
         try { ensureTab(); } catch { }
         // if Discord re-rendered the settings view and dropped our panel, put it back
         try { if (panel && !panel.isConnected) { panelHost().append(panel); markTabs(); positionPanel(true); } } catch { }
