@@ -1,21 +1,25 @@
-// Spotify Controls: a now-playing card above your user bar (mic / headphones) with play, pause, next, previous
-// and a clickable progress bar. Works with the Spotify DESKTOP app on Windows through the Windows media controls
-// (loader.js runs media.ps1 for it while this plugin is on). No Spotify login or API key needed.
+// Spotify Controls: a now-playing card above your user bar (mic / headphones) with play, pause, next, previous,
+// shuffle, repeat, volume mixer, and waveform seek bar. Works with the Spotify desktop app on Windows via
+// Windows media controls (loader.js runs media.ps1 while enabled). No Spotify login or API key needed.
 let refreshSpotify = null;
 
-(window.Skycord || window.Skycord || window.Skycord || window.blxstncord).definePlugin({
+(window.Skycord || window.beecord || window.blxstncord).definePlugin({
     id: "spotify",
     name: "Spotify Controls",
     description: "Now-playing card above your user bar: play/pause, next, previous, shuffle, repeat/loop, volume, progress and album cover.",
     author: "Skycord",
-    version: "1.3.1",
+    version: "2.0.0",
     enabledByDefault: true,
     webpack: false,
 
     start(api) {
         const { h } = api.ui;
-        api.log("Spotify Controls loaded (waveform seek bar)");
+        api.log("Spotify Controls loaded (240Hz rewrite)");
+
         const NS = "http://www.w3.org/2000/svg";
+        const COLLAPSE_KEY = "skycord_spotify_collapsed";
+        const WAVE_N = 24;
+
         const PATH = {
             note: "M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z",
             prev: "M6 6h2v12H6zm3.5 6 8.5 6V6z",
@@ -27,8 +31,12 @@ let refreshSpotify = null;
             repeatOne: "M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4zm-4-2V9h-1l-2 1v1h1.5v4H13z",
             volUp: "M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z",
             volDown: "M18.5 12A4.5 4.5 0 0 0 16 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02zM5 9v6h4l5 5V4L9 9H5z",
-            volOff: "M16.5 12A4.5 4.5 0 0 0 14 7.97v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.796 8.796 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4 9.91 6.09 12 8.18V4z"
+            volOff: "M16.5 12A4.5 4.5 0 0 0 14 7.97v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.796 8.796 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4 9.91 6.09 12 8.18V4z",
+            chevron: "M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"
         };
+
+        const send = cmd => console.log("[beecord] cmd:media:" + cmd);
+
         const ico = d => {
             const s = document.createElementNS(NS, "svg");
             s.setAttribute("viewBox", "0 0 24 24");
@@ -37,41 +45,71 @@ let refreshSpotify = null;
             s.append(p);
             return s;
         };
-        const send = c => console.log("[beecord] cmd:media:" + c);
+
         const fmt = ms => {
             const t = Math.max(0, Math.floor(ms / 1000));
             return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0");
         };
 
+        const setText = (el, v) => { if (el.textContent !== v) el.textContent = v; };
+        const setVar = (el, k, v) => { if (el._v?.[k] !== v) { (el._v || (el._v = {}))[k] = v; el.style.setProperty(k, v); } };
+
+        // Stored in its own tiny localStorage key so toggling collapse never triggers Skycord's
+        // full ~454 KB config.json serialization + IPC flush (~250ms stall on arrow click).
+        const readCollapsed = () => {
+            try {
+                const raw = localStorage.getItem(COLLAPSE_KEY);
+                if (raw === "1" || raw === "0") return raw === "1";
+            } catch { }
+            return !!api.settings.get("collapsed", false);
+        };
+
+        let saveCollapseTimer = 0;
+        const schedulePersistCollapsed = val => {
+            clearTimeout(saveCollapseTimer);
+            saveCollapseTimer = setTimeout(() => {
+                saveCollapseTimer = 0;
+                try { localStorage.setItem(COLLAPSE_KEY, val ? "1" : "0"); } catch { }
+            }, 220);
+        };
+
         // ---------- state ----------
         let st = { running: false, playing: false, title: "", artist: "", pos: 0, dur: 0, key: "", shuffle: false, repeat: "none", volume: null, muted: false, at: performance.now() };
         let art = { key: null, src: "" };
-        let holdVolUntil = 0;    // same for the volume slider
-        let holdModeUntil = 0;   // same for shuffle / repeat
-        let holdUntil = 0;   // ignore the play/pause state from Windows for a moment after a click (we already show the new state)
+        let holdUntil = 0;
+        let holdModeUntil = 0;
+        let holdVolUntil = 0;
+        let isCollapsed = readCollapsed();
 
         // ---------- styles ----------
         api.addStyle(`
         .bsp-card{--ac:#9dbfea;position:relative;overflow:hidden;margin:8px 8px 0;padding:18px 12px 10px;border-radius:8px;box-sizing:border-box;
-            background:var(--background-surface-high,var(--background-secondary-alt,rgba(127,127,127,.14)));border:1px solid var(--border-subtle,rgba(255,255,255,.07));color:var(--text-default,var(--text-normal,#dbdee1));
-            font-family:var(--font-primary,"gg sans","Noto Sans",sans-serif);user-select:none;animation:bsp-in .3s cubic-bezier(.2,.7,.2,1) backwards}
+            background:var(--background-surface-high,var(--background-secondary-alt,rgba(127,127,127,.14)));border:1px solid var(--border-subtle,rgba(255,255,255,.07));
+            color:var(--text-default,var(--text-normal,#dbdee1));font-family:var(--font-primary,"gg sans","Noto Sans",sans-serif);
+            user-select:none;contain:layout style;isolation:isolate;animation:bsp-in .3s cubic-bezier(.2,.7,.2,1) backwards}
+        .bsp-card.bsp-collapsed{padding:16px 10px 7px;margin-top:4px;cursor:pointer}
         .bsp-roll-btn{position:absolute;top:3px;left:50%;transform:translateX(-50%);width:42px;height:12px;border-radius:6px;
             display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.5);
             background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.1);transition:background .14s,color .14s,border-color .14s;z-index:20;cursor:pointer}
         .bsp-roll-btn:hover{background:rgba(255,255,255,.2);color:#fff;border-color:rgba(255,255,255,.25)}
-        .bsp-roll-svg{width:12px;height:12px;fill:currentColor;transition:transform .2s cubic-bezier(.3,1.5,.5,1)}
+        .bsp-roll-svg{width:12px;height:12px;fill:currentColor;will-change:transform;transition:transform .18s cubic-bezier(.3,1.5,.5,1)}
         .bsp-card.bsp-collapsed .bsp-roll-svg{transform:rotate(180deg)}
-        .bsp-card.bsp-collapsed{padding:16px 10px 7px;margin-top:4px;cursor:pointer}
-        /* collapsible body: driven by WAAPI height glide (fixed blurred bg avoids per-frame GPU re-blur) */
+
+        /* Collapsible body: WAAPI drives height/opacity while body-inner stays on a GPU layer */
         .bsp-body{overflow:hidden;height:auto;opacity:1;contain:layout style}
-        .bsp-body-inner{display:flex;flex-direction:column;min-height:0}
-        .bsp-card.bsp-collapsed .bsp-row{gap:8px;padding-top:0}
-        .bsp-card.bsp-collapsed .bsp-art{width:24px;height:24px;border-radius:5px}
-        /* Keep .bsp-eq (soundbar) and marquee scrolling while collapsed; freeze heavy hidden body animations */
-        .bsp-card.bsp-collapsed .bsp-body *,
+        .bsp-body-inner{display:flex;flex-direction:column;min-height:0;transform:translateZ(0)}
+        .bsp-card.bsp-animating .bsp-body{contain:layout size style;will-change:height,opacity;pointer-events:none}
+        .bsp-card.bsp-animating .bsp-body-inner{will-change:transform}
+        /* Freeze hidden/collapsing inner animations without using expensive wildcard selectors; keep .bsp-eq active! */
+        .bsp-card.bsp-collapsed .bsp-wave i,
+        .bsp-card.bsp-collapsed .bsp-btn.main::before,
+        .bsp-card.bsp-collapsed .bsp-art,
         .bsp-card.bsp-animating .bsp-wave i,
         .bsp-card.bsp-animating .bsp-btn.main::before,
-        .bsp-card.bsp-collapsed .bsp-art{animation-play-state:paused!important}
+        .bsp-card.bsp-animating .bsp-art{animation-play-state:paused!important}
+
+        .bsp-card.bsp-collapsed .bsp-row{gap:8px;padding-top:0}
+        .bsp-card.bsp-collapsed .bsp-art{width:24px;height:24px;border-radius:5px}
         .bsp-card.bsp-collapsed .bsp-art svg{width:13px;height:13px}
         .bsp-card.bsp-collapsed .bsp-marq{font-size:12px;line-height:15px}
         .bsp-card.bsp-collapsed .bsp-artist{font-size:10.5px;line-height:13px}
@@ -79,9 +117,12 @@ let refreshSpotify = null;
         .bsp-card *{box-sizing:border-box}
         :where(.bsp-card) button{all:unset;box-sizing:border-box;cursor:pointer}
         .bsp-card .bsp-btn:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
-        .bsp-bg{position:absolute;top:-24px;left:-24px;right:-24px;height:240px;background-size:cover;background-position:center;filter:blur(16px) saturate(1.35);opacity:.38;pointer-events:none;
-            transition:opacity .4s;transform:translateZ(0);backface-visibility:hidden;contain:strict}
+
+        /* Fixed height blurred backdrop prevents GPU blur re-rasterization while card resizes */
+        .bsp-bg{position:absolute;top:-24px;left:-24px;right:-24px;height:240px;background-size:cover;background-position:center;filter:blur(16px) saturate(1.35);
+            opacity:.38;pointer-events:none;transition:opacity .4s;transform:translateZ(0);backface-visibility:hidden;contain:strict}
         .bsp-card.noart .bsp-bg{opacity:0}
+
         .bsp-row{position:relative;display:flex;align-items:center;gap:10px}
         .bsp-art{width:44px;height:44px;border-radius:8px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--ac);
             background:rgba(127,127,127,.28) center/cover no-repeat;box-shadow:0 4px 14px rgba(0,0,0,.35)}
@@ -91,14 +132,17 @@ let refreshSpotify = null;
         .bsp-text{flex:1;min-width:0}
         .bsp-marq{overflow:hidden;white-space:nowrap;font-weight:700;font-size:13.5px;line-height:18px;color:var(--header-primary,#f2f3f5)}
         .bsp-title{display:inline-block}
-        .bsp-marq.scroll .bsp-title{animation:bsp-marq var(--dur,8s) ease-in-out infinite alternate}
+        .bsp-marq.scroll .bsp-title{animation:bsp-marq var(--dur,8s) ease-in-out infinite alternate;will-change:transform}
         .bsp-artist{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px;line-height:16px;color:var(--text-muted,#949ba4)}
+
+        /* Soundbar stays compositor-driven up to 240Hz whether expanded or collapsed */
         .bsp-eq{display:flex;align-items:flex-end;gap:2px;width:15px;height:14px;flex:none;opacity:.9}
-        .bsp-eq i{flex:1;height:100%;border-radius:1px;background:var(--ac);transform:scaleY(.22);transform-origin:bottom;transition:transform .3s}
+        .bsp-eq i{flex:1;height:100%;border-radius:1px;background:var(--ac);transform:scaleY(.22);transform-origin:bottom;will-change:transform;transition:transform .3s}
         .bsp-card.playing .bsp-eq i{animation:bsp-eq .9s ease-in-out infinite alternate}
         .bsp-card.playing .bsp-eq i:nth-child(2){animation-duration:.65s;animation-delay:-.2s}
         .bsp-card.playing .bsp-eq i:nth-child(3){animation-duration:1.1s;animation-delay:-.45s}
         .bsp-card.playing .bsp-eq i:nth-child(4){animation-duration:.8s;animation-delay:-.1s}
+
         .bsp-ctl{position:relative;display:flex;align-items:center;justify-content:center;gap:8px;margin-top:8px}
         .bsp-btn{position:relative;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--header-primary,#f2f3f5);
             background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06);
@@ -127,10 +171,10 @@ let refreshSpotify = null;
         .bsp-btn.main svg{width:22px;height:22px}
         .bsp-btn.main::before{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;box-shadow:0 0 0 2px color-mix(in srgb,var(--ac) 50%,transparent);opacity:0}
         .bsp-card.playing .bsp-btn.main::before{animation:bsp-ring 2.2s ease-out infinite}
+
         .bsp-prog{position:relative;display:flex;align-items:center;gap:8px;margin-top:8px;font-size:11px;color:var(--text-muted,#949ba4);font-variant-numeric:tabular-nums}
         .bsp-time{min-width:28px;flex:none}
         .bsp-time.r{text-align:right}
-        /* ---- waveform seek bar ---- */
         .bsp-bar{position:relative;flex:1;height:26px;cursor:pointer;touch-action:none;--p:0%;--hp:0%}
         .bsp-wave{position:absolute;inset:0;display:flex;align-items:center;gap:2px}
         .bsp-wave i{flex:1;min-width:1px;height:calc(var(--h) * 100%);border-radius:2px;transform-origin:center;transition:transform .25s}
@@ -150,21 +194,16 @@ let refreshSpotify = null;
         .bsp-tip{position:absolute;bottom:100%;left:var(--hp);margin-bottom:4px;transform:translateX(-50%) translateY(3px);padding:2px 6px;border-radius:6px;
             font-size:10.5px;font-weight:700;line-height:14px;color:#fff;background:rgba(0,0,0,.78);pointer-events:none;opacity:0;transition:opacity .15s,transform .15s;white-space:nowrap}
         .bsp-bar:hover .bsp-tip,.bsp-bar.drag .bsp-tip{opacity:1;transform:translateX(-50%)}
-        /* ---- volume bar (slim, glowing) ---- */
-        .bsp-fill{height:100%;width:var(--p,0%);border-radius:inherit;background:linear-gradient(90deg,color-mix(in srgb,var(--ac) 65%,#000),var(--ac) 60%,color-mix(in srgb,var(--ac) 65%,#fff));
-            box-shadow:0 0 8px color-mix(in srgb,var(--ac) 60%,transparent);transition:width .12s}
-        .bsp-knob{position:absolute;top:50%;left:var(--p,0%);width:11px;height:11px;margin:-5.5px 0 0 -5.5px;border-radius:50%;background:#fff;opacity:0;transform:scale(.4);
-            transition:opacity .15s,transform .2s cubic-bezier(.3,1.6,.5,1);box-shadow:0 0 0 3px color-mix(in srgb,var(--ac) 35%,transparent),0 1px 3px rgba(0,0,0,.4)}
-        .bsp-card.idle .bsp-ctl,.bsp-card.idle .bsp-prog{opacity:.4;pointer-events:none}
-        /* compact: controls sit next to the cover, no times */
+
+        .bsp-card.idle .bsp-ctl,.bsp-card.idle .bsp-prog,.bsp-card.idle .bsp-vol,.bsp-vol.novol{opacity:.4;pointer-events:none}
         .bsp-card.compact{padding:8px 10px}
         .bsp-card.compact .bsp-ctl{margin:0;gap:2px}
-        .bsp-card.compact .bsp-eq,.bsp-card.compact .bsp-time{display:none}
+        .bsp-card.compact .bsp-eq,.bsp-card.compact .bsp-time,.bsp-card.compact .bsp-btn.opt{display:none}
         .bsp-card.compact .bsp-prog{margin-top:7px}
         .bsp-card.compact .bsp-btn{width:26px;height:26px}
         .bsp-card.compact .bsp-btn svg{width:18px;height:18px}
         .bsp-card.compact .bsp-btn.main{width:30px;height:30px}
-        .bsp-card.compact .bsp-btn.opt{display:none}   /* no room for shuffle / repeat in the compact layout */
+
         .bsp-vol{position:relative;display:flex;align-items:center;gap:6px;margin-top:6px;font-size:11px;color:var(--text-muted,#949ba4);font-variant-numeric:tabular-nums}
         .bsp-vbtn{position:relative;width:24px;height:24px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;color:var(--text-muted,#949ba4);
             transition:background .2s,color .2s,transform .2s cubic-bezier(.3,1.5,.5,1)}
@@ -180,12 +219,10 @@ let refreshSpotify = null;
         .bsp-vbar:hover .bsp-wl.ghost,.bsp-vbar.drag .bsp-wl.ghost{opacity:1}
         .bsp-vbar:hover .bsp-tip,.bsp-vbar.drag .bsp-tip{opacity:1;transform:translateX(-50%)}
         .bsp-vnum{min-width:24px;flex:none;text-align:right}
-        .bsp-vol.novol{opacity:.4;pointer-events:none}
-        .bsp-card.idle .bsp-vol{opacity:.4;pointer-events:none}
+
         @keyframes bsp-in{from{opacity:0;transform:translateY(8px) scale(.97)}to{opacity:1;transform:none}}
         @keyframes bsp-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.045)}}
         @keyframes bsp-bounce{from{transform:scaleY(.62)}to{transform:scaleY(1)}}
-        @keyframes bsp-vb{from{transform:scaleY(.8)}to{transform:scaleY(1)}}
         @keyframes bsp-pop{from{transform:scale(.4) rotate(-25deg);opacity:0}to{transform:none;opacity:1}}
         @keyframes bsp-rip{to{transform:scale(7);opacity:0}}
         @keyframes bsp-ring{0%{transform:scale(1);opacity:.55}100%{transform:scale(1.5);opacity:0}}
@@ -194,8 +231,7 @@ let refreshSpotify = null;
         @media (prefers-reduced-motion:reduce){:root:not([data-bc-motion="on"]) .bsp-card,:root:not([data-bc-motion="on"]) .bsp-card *{animation:none!important;transition:none!important}}
         `);
 
-        // ---------- card ----------
-        const els = {};
+        // ---------- UI helpers ----------
         const withRipple = b => {
             const rips = h("span", { class: "bsp-rips" });
             b.append(rips);
@@ -209,34 +245,38 @@ let refreshSpotify = null;
             });
             return b;
         };
-        const setIco = (b, d) => {   // swap only the icon, the ripple layer stays
+
+        const setIco = (b, d, key) => {
+            if (key && b.getAttribute("data-icon") === key) return;
+            if (key) b.setAttribute("data-icon", key);
             const n = ico(d), old = b.querySelector("svg");
             if (old) old.replaceWith(n); else b.prepend(n);
         };
+
         const ctlBtn = (d, label, cls, onclick) => {
             const b = h("button", { type: "button", class: "bsp-btn" + (cls ? " " + cls : ""), title: label, "aria-label": label }, ico(d));
             b.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); onclick(); });
             return withRipple(b);
         };
 
-        let isCollapsed = !!api.settings.get("collapsed", false);
-        const rollIco = ico("M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z");
-        rollIco.classList.add("bsp-roll-svg");
-        els.rollBtn = h("button", {
-            type: "button",
-            class: "bsp-roll-btn",
-            title: isCollapsed ? "Expand Spotify player" : "Collapse Spotify player",
-            "aria-label": isCollapsed ? "Expand Spotify player" : "Collapse Spotify player"
-        }, rollIco);
-        els.rollBtn.addEventListener("click", e => {
-            e.preventDefault();
-            e.stopPropagation();
-            isCollapsed = !isCollapsed;
-            api.settings.set("collapsed", isCollapsed);
-            render();
-            applyCollapsed(true);
-        });
+        const createWaveLayers = (extraCls, count, initBar) => {
+            const layers = ["dim", "ghost", "lit"].map(kind => {
+                const layer = h("div", { class: `bsp-wl ${extraCls} ${kind}` });
+                for (let i = 0; i < count; i++) {
+                    const bar = h("i");
+                    if (initBar) initBar(bar, i);
+                    layer.append(bar);
+                }
+                return layer;
+            });
+            return { dim: layers[0], ghost: layers[1], lit: layers[2] };
+        };
 
+        // ---------- card elements ----------
+        const els = {};
+        const rollSvg = ico(PATH.chevron);
+        rollSvg.classList.add("bsp-roll-svg");
+        els.rollBtn = h("button", { type: "button", class: "bsp-roll-btn" }, rollSvg);
         els.bg = h("div", { class: "bsp-bg" });
         els.art = h("div", { class: "bsp-art" }, ico(PATH.note));
         els.title = h("span", { class: "bsp-title" });
@@ -246,45 +286,42 @@ let refreshSpotify = null;
         els.row = h("div", { class: "bsp-row" }, els.art, h("div", { class: "bsp-text" }, els.marq, els.artist), els.eq);
 
         els.shuf = ctlBtn(PATH.shuffle, "Shuffle", "opt", () => {
-            const next = !st.shuffle;
-            st.shuffle = next;
+            st.shuffle = !st.shuffle;
             holdModeUntil = performance.now() + 1200;
-            send("shuffle:" + (next ? "on" : "off"));
-            render();
+            send("shuffle:" + (st.shuffle ? "on" : "off"));
+            syncControls();
         });
         els.rep = ctlBtn(PATH.repeat, "Repeat", "opt", () => {
             const modes = api.settings.get("repeatAll", false) ? ["none", "track", "list"] : ["none", "track"];
-            const next = modes[(modes.indexOf(st.repeat) + 1) % modes.length];   // "list" with repeatAll off -> back to none
+            const next = modes[(modes.indexOf(st.repeat) + 1) % modes.length];
             st.repeat = next;
             holdModeUntil = performance.now() + 1200;
             send("repeat:" + next);
-            render();
+            syncControls();
         });
         els.prev = ctlBtn(PATH.prev, "Previous", "prev", () => send("prev"));
         els.play = ctlBtn(PATH.play, "Play / Pause", "main", () => {
-            st.pos = currentPos(); st.at = performance.now();
+            st.pos = currentPos();
+            st.at = performance.now();
             st.playing = !st.playing;
             holdUntil = performance.now() + 900;
             send("toggle");
-            render();
+            syncPlayState();
         });
         els.next = ctlBtn(PATH.next, "Next", "next", () => send("next"));
         els.ctl = h("div", { class: "bsp-ctl" }, els.shuf, els.prev, els.play, els.next, els.rep);
 
+        // ---- waveform seek bar ----
         els.cur = h("span", { class: "bsp-time" }, "0:00");
         els.end = h("span", { class: "bsp-time r" }, "0:00");
-        const WAVE_N = 24;
-        const mkLayer = cls => {
-            const l = h("div", { class: "bsp-wl bsp-wave " + cls });
-            for (let i = 0; i < WAVE_N; i++) l.append(h("i"));
-            return l;
-        };
-        els.dim = mkLayer("dim"); els.ghost = mkLayer("ghost"); els.lit = mkLayer("lit");
+        const seekLayers = createWaveLayers("bsp-wave", WAVE_N);
+        els.dim = seekLayers.dim;
+        els.ghost = seekLayers.ghost;
+        els.lit = seekLayers.lit;
         els.head = h("div", { class: "bsp-head" });
         els.tip = h("div", { class: "bsp-tip" }, "0:00");
         els.bar = h("div", { class: "bsp-bar", role: "slider", "aria-label": "Seek" }, els.dim, els.ghost, els.lit, els.head, els.tip);
 
-        // every song gets its own (deterministic) waveform, seeded from its title/key
         let waveSeed = null;
         function buildWave(seed) {
             if (waveSeed === seed) return;
@@ -296,13 +333,14 @@ let refreshSpotify = null;
             for (let i = 0; i < WAVE_N; i++) {
                 const swell = .55 + .45 * Math.sin((i / (WAVE_N - 1)) * Math.PI * (1.2 + rnd()));
                 prev = prev * .45 + (.22 + rnd() * .78) * .55;
-                const hgt = Math.max(.16, Math.min(1, prev * 0.6 + swell * 0.5));
-                const dl = (-rnd() * 1.4).toFixed(2) + "s", bd = (.55 + rnd() * .7).toFixed(2) + "s";
-                for (const l of [els.dim, els.ghost, els.lit]) {
-                    const el = l.children[i];
-                    el.style.setProperty("--h", hgt.toFixed(3));
-                    el.style.setProperty("--dl", dl);
-                    el.style.setProperty("--bd", bd);
+                const hgt = Math.max(.16, Math.min(1, prev * 0.6 + swell * 0.5)).toFixed(3);
+                const dl = (-rnd() * 1.4).toFixed(2) + "s";
+                const bd = (.55 + rnd() * .7).toFixed(2) + "s";
+                for (const layer of [els.dim, els.ghost, els.lit]) {
+                    const bar = layer.children[i];
+                    bar.style.setProperty("--h", hgt);
+                    bar.style.setProperty("--dl", dl);
+                    bar.style.setProperty("--bd", bd);
                 }
             }
         }
@@ -313,20 +351,23 @@ let refreshSpotify = null;
             const r = els.bar.getBoundingClientRect();
             return Math.min(1, Math.max(0, (e.clientX - r.left) / (r.width || 1)));
         };
-        const hover = e => {
+        const hoverSeek = e => {
             const f = fracFrom(e);
-            els.bar.style.setProperty("--hp", (f * 100).toFixed(2) + "%");
+            setVar(els.bar, "--hp", (f * 100).toFixed(2) + "%");
             setText(els.tip, fmt(f * st.dur));
-            if (seekDrag) { els.bar.style.setProperty("--p", (f * 100).toFixed(2) + "%"); setText(els.cur, fmt(f * st.dur)); }
+            if (seekDrag) {
+                setVar(els.bar, "--p", (f * 100).toFixed(2) + "%");
+                setText(els.cur, fmt(f * st.dur));
+            }
         };
-        els.bar.addEventListener("pointermove", hover);
+        els.bar.addEventListener("pointermove", hoverSeek);
         els.bar.addEventListener("pointerdown", e => {
             if (e.button !== 0 || !(st.dur > 0)) return;
             e.preventDefault();
             seekDrag = true;
             try { els.bar.setPointerCapture(e.pointerId); } catch { }
             els.bar.classList.add("drag");
-            hover(e);
+            hoverSeek(e);
         });
         const endSeek = e => {
             if (!seekDrag) return;
@@ -342,26 +383,17 @@ let refreshSpotify = null;
         els.bar.addEventListener("pointercancel", endSeek);
         els.prog = h("div", { class: "bsp-prog" }, els.cur, els.bar, els.end);
 
-        // ---- volume (Spotify's own slider in the Windows volume mixer) ----
+        // ---- volume waveform ----
         els.vbtn = h("button", { type: "button", class: "bsp-vbtn", title: "Mute Spotify", "aria-label": "Mute Spotify" }, ico(PATH.volUp));
         withRipple(els.vbtn);
-        const VOL_N = 24;
-        const mkVLayer = cls => {
-            const l = h("div", { class: "bsp-wl bsp-vw " + cls });
-            for (let i = 0; i < VOL_N; i++) {
-                const e = h("i");
-                const k = i / (VOL_N - 1);
-                e.style.setProperty("--h", (.28 + .72 * k).toFixed(3));
-                e.style.setProperty("--t", (k * 100).toFixed(1));
-                e.style.setProperty("--dl", (-((i * 37) % 11) / 10).toFixed(1) + "s");
-                e.style.setProperty("--bd", (.5 + ((i * 53) % 7) / 10).toFixed(1) + "s");
-                l.append(e);
-            }
-            return l;
-        };
+        const volLayers = createWaveLayers("bsp-vw", WAVE_N, (bar, i) => {
+            const k = i / (WAVE_N - 1);
+            bar.style.setProperty("--h", (.28 + .72 * k).toFixed(3));
+            bar.style.setProperty("--t", (k * 100).toFixed(1));
+        });
         els.vtip = h("div", { class: "bsp-tip" }, "0");
         els.vbar = h("div", { class: "bsp-vbar", role: "slider", "aria-label": "Volume" },
-            mkVLayer("dim"), mkVLayer("ghost"), mkVLayer("lit"), els.vtip);
+            volLayers.dim, volLayers.ghost, volLayers.lit, els.vtip);
         els.vnum = h("span", { class: "bsp-vnum" }, "--");
         els.vol = h("div", { class: "bsp-vol novol", title: "Spotify volume (appears once Spotify has played something)" }, els.vbtn, els.vbar, els.vnum);
 
@@ -372,12 +404,12 @@ let refreshSpotify = null;
             if (v > 0) st.muted = false;
             holdVolUntil = performance.now() + 1500;
             const now = performance.now();
-            if (final || now - lastVolSend > 90) { lastVolSend = now; send("volume:" + v); }   // the last value is always sent on release
-            render();
+            if (final || now - lastVolSend > 90) { lastVolSend = now; send("volume:" + v); }
+            syncVolume();
         };
         const volFrom = e => {
             const r = els.vbar.getBoundingClientRect();
-            return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * 100;
+            return Math.min(1, Math.max(0, (e.clientX - r.left) / (r.width || 1))) * 100;
         };
         els.vbar.addEventListener("pointerdown", e => {
             if (typeof st.volume !== "number") return;
@@ -389,7 +421,7 @@ let refreshSpotify = null;
         });
         els.vbar.addEventListener("pointermove", e => {
             const v = volFrom(e);
-            els.vbar.style.setProperty("--hp", v.toFixed(1) + "%");
+            setVar(els.vbar, "--hp", v.toFixed(1) + "%");
             setText(els.vtip, String(Math.round(v)));
             if (volDrag) setVol(v);
         });
@@ -401,37 +433,44 @@ let refreshSpotify = null;
         };
         els.vbar.addEventListener("pointerup", endVolDrag);
         els.vbar.addEventListener("pointercancel", endVolDrag);
-        els.vol.addEventListener("wheel", e => {   // mouse wheel over the volume row: +/- 5
+        els.vol.addEventListener("wheel", e => {
             if (typeof st.volume !== "number") return;
             e.preventDefault();
             setVol(st.volume + (e.deltaY < 0 ? 5 : -5), true);
         }, { passive: false });
-        els.vbtn.addEventListener("click", e => {   // speaker icon: mute / unmute Spotify only
+        els.vbtn.addEventListener("click", e => {
             e.preventDefault(); e.stopPropagation();
             if (typeof st.volume !== "number") return;
             st.muted = !st.muted;
             holdVolUntil = performance.now() + 1500;
             send("mute:" + (st.muted ? "on" : "off"));
-            render();
+            syncVolume();
         });
 
+        // ---- card assembly ----
         els.bodyInner = h("div", { class: "bsp-body-inner" }, els.ctl, els.prog, els.vol);
         els.body = h("div", { class: "bsp-body" }, els.bodyInner);
         const card = h("div", { class: "bsp-card noart idle", "data-bsp": "1" }, els.rollBtn, els.bg, els.row, els.body);
         card.style.display = "none";
-        card.addEventListener("click", e => {
-            if (isCollapsed && !e.target.closest("button")) {
-                isCollapsed = false;
-                api.settings.set("collapsed", false);
-                render();
-                applyCollapsed(true);
-            } else {
-                e.stopPropagation();
-            }
-        });
 
-        // Should Skycord animate right now? "on" (Skycord's default) animates even under OS reduce-motion;
-        // "system" obeys the OS setting. The attribute is set on <html> by Skycord's renderer.
+        // ---------- zero-lag collapse / expand engine ----------
+        let cachedBodyH = 0;
+        let bodyAnim = null;
+        let innerAnim = null;
+        let isAnimating = false;
+
+        // Passively cache natural expanded height so arrow click never forces synchronous layout.
+        const bodyRo = typeof ResizeObserver === "function"
+            ? new ResizeObserver(entries => {
+                if (isCollapsed || isAnimating) return;
+                for (const entry of entries) {
+                    const boxH = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height;
+                    if (boxH > 1) cachedBodyH = Math.ceil(boxH);
+                }
+            })
+            : null;
+        if (bodyRo) bodyRo.observe(els.bodyInner);
+
         const bcMotionOK = () => {
             try {
                 if (document.documentElement.getAttribute("data-bc-motion") === "on") return true;
@@ -439,47 +478,110 @@ let refreshSpotify = null;
             } catch { return true; }
         };
 
-        // Glide the body open/closed with the Web Animations API. We use WAAPI (not a CSS transition)
-        // on purpose: it keeps running even when the OS "reduce motion" setting is on, which disables
-        // the CSS transitions elsewhere in this card. Heights are explicit px so it never snaps, and
-        // pinning height:auto afterwards lets the content resize freely (song change, volume bar, etc).
-        let bodyAnim = null;
-        function applyCollapsed(animate) {
-            if (!els.body) return;
-            if (bodyAnim) { try { bodyAnim.cancel(); } catch { } bodyAnim = null; }
+        const cancelAnims = () => {
+            const b = bodyAnim, i = innerAnim;
+            bodyAnim = null;
+            innerAnim = null;
+            if (b) { try { b.cancel(); } catch { } }
+            if (i) { try { i.cancel(); } catch { } }
+            isAnimating = false;
             card.classList.remove("bsp-animating");
-            const settle = () => {
-                card.classList.remove("bsp-animating");
-                els.body.style.height = isCollapsed ? "0px" : "auto";
-                els.body.style.opacity = isCollapsed ? "0" : "1";
-                els.body.style.display = isCollapsed ? "none" : "";
-                if (!isCollapsed) tick();
-            };
-            els.body.style.display = "";
-            if (!animate || !bcMotionOK()) { settle(); return; }
-            const full = Math.max(1, els.bodyInner.offsetHeight);   // natural content height
-            const from = isCollapsed ? full : 0;
-            const to = isCollapsed ? 0 : full;
-            card.classList.add("bsp-animating");
-            els.body.style.height = from + "px";
-            els.body.style.opacity = isCollapsed ? "1" : "0";
-            bodyAnim = els.body.animate(
-                [{ height: from + "px", opacity: isCollapsed ? 1 : 0 },
-                 { height: to + "px", opacity: isCollapsed ? 0 : 1 }],
-                { duration: 190, easing: "cubic-bezier(.22,.61,.36,1)", fill: "forwards" }
-            );
-            bodyAnim.onfinish = bodyAnim.oncancel = () => {
-                const a = bodyAnim;
-                if (!a) return;
-                bodyAnim = null;                 // null first so cancel()'s re-entrant event bails here
-                try { a.cancel(); } catch { }    // drop the fill so inline styles take over cleanly
-                settle();
-            };
-        }
+        };
 
-        // ---------- rendering ----------
-        const setText = (el, v) => { if (el.textContent !== v) el.textContent = v; };
+        const syncCollapseMeta = () => {
+            card.classList.toggle("bsp-collapsed", isCollapsed);
+            const label = isCollapsed ? "Expand Spotify player" : "Collapse Spotify player";
+            if (els.rollBtn.title !== label) els.rollBtn.title = label;
+            if (els.rollBtn.getAttribute("aria-label") !== label) els.rollBtn.setAttribute("aria-label", label);
+        };
+
+        const settleCollapse = () => {
+            cancelAnims();
+            els.body.style.height = isCollapsed ? "0px" : "auto";
+            els.body.style.opacity = isCollapsed ? "0" : "1";
+            els.body.style.display = isCollapsed ? "none" : "";
+            els.bodyInner.style.transform = "";
+            if (!isCollapsed) {
+                tick();
+                fitTitle();
+            } else {
+                fitTitle();
+            }
+        };
+
+        const measureBodyHeight = () => {
+            if (cachedBodyH > 1) return cachedBodyH;
+            const prevDisplay = els.body.style.display;
+            const prevHeight = els.body.style.height;
+            els.body.style.height = "auto";
+            els.body.style.display = "";
+            const hVal = Math.max(1, els.bodyInner.offsetHeight);
+            cachedBodyH = hVal;
+            els.body.style.display = prevDisplay;
+            els.body.style.height = prevHeight;
+            return hVal;
+        };
+
+        const animateCollapse = () => {
+            cancelAnims();
+            syncCollapseMeta();
+            if (!bcMotionOK()) { settleCollapse(); return; }
+
+            const full = measureBodyHeight();
+            const fromH = isCollapsed ? full : 0;
+            const toH = isCollapsed ? 0 : full;
+            const fromOp = isCollapsed ? 1 : 0;
+            const toOp = isCollapsed ? 0 : 1;
+            const fromY = isCollapsed ? "translate3d(0,0,0)" : "translate3d(0,-6px,0)";
+            const toY = isCollapsed ? "translate3d(0,-6px,0)" : "translate3d(0,0,0)";
+
+            isAnimating = true;
+            card.classList.add("bsp-animating");
+            els.body.style.display = "";
+            els.body.style.height = fromH + "px";
+            els.body.style.opacity = String(fromOp);
+
+            const timing = { duration: 155, easing: "cubic-bezier(.22,.61,.36,1)", fill: "forwards" };
+            const activeBody = els.body.animate([{ height: fromH + "px", opacity: fromOp }, { height: toH + "px", opacity: toOp }], timing);
+            const activeInner = els.bodyInner.animate([{ transform: fromY }, { transform: toY }], timing);
+            bodyAnim = activeBody;
+            innerAnim = activeInner;
+
+            const finish = () => {
+                if (bodyAnim !== activeBody) return;
+                settleCollapse();
+            };
+            activeBody.onfinish = finish;
+            activeBody.oncancel = finish;
+        };
+
+        const setCollapsed = (next, animate, persist = true) => {
+            const target = !!next;
+            if (target === isCollapsed && animate) return;
+            isCollapsed = target;
+            if (persist) schedulePersistCollapsed(isCollapsed);
+            if (animate) animateCollapse();
+            else { syncCollapseMeta(); settleCollapse(); }
+        };
+
+        els.rollBtn.addEventListener("click", e => {
+            e.preventDefault();
+            e.stopPropagation();
+            setCollapsed(!isCollapsed, true);
+        });
+
+        card.addEventListener("click", e => {
+            if (isCollapsed && !e.target.closest("button")) {
+                setCollapsed(false, true);
+            } else {
+                e.stopPropagation();
+            }
+        });
+
+        // ---------- focused state sync helpers ----------
         let lastLayoutCompact = null;
+        let lastArtTag = null;
+        let titleRaf = 0;
 
         function currentPos() {
             let p = st.pos;
@@ -491,98 +593,116 @@ let refreshSpotify = null;
             if (seekDrag) return;
             const p = currentPos();
             const frac = st.dur > 0 ? p / st.dur : 0;
-            els.bar.style.setProperty("--p", (frac * 100).toFixed(2) + "%");
+            setVar(els.bar, "--p", (frac * 100).toFixed(2) + "%");
             setText(els.cur, fmt(p));
             setText(els.end, st.dur > 0 ? fmt(st.dur) : "-:--");
         }
 
         function fitTitle() {
-            requestAnimationFrame(() => {
+            if (titleRaf) cancelAnimationFrame(titleRaf);
+            titleRaf = requestAnimationFrame(() => {
+                titleRaf = 0;
                 if (!card.isConnected || card.style.display === "none") return;
                 const over = els.title.scrollWidth - els.marq.clientWidth;
                 els.marq.classList.toggle("scroll", over > 4);
                 if (over > 4) {
-                    els.marq.style.setProperty("--shift", -(over + 2) + "px");
-                    els.marq.style.setProperty("--dur", Math.max(5, over / 22 + 3).toFixed(1) + "s");
+                    setVar(els.marq, "--shift", -(over + 2) + "px");
+                    setVar(els.marq, "--dur", Math.max(5, over / 22 + 3).toFixed(1) + "s");
                 }
             });
+        }
+
+        function syncPlayState() {
+            const wantPause = st.running && st.playing;
+            card.classList.toggle("playing", wantPause);
+            const icon = wantPause ? "pause" : "play";
+            setIco(els.play, PATH[icon], icon);
+        }
+
+        function syncControls() {
+            const shufOn = st.running && !!st.shuffle;
+            els.shuf.classList.toggle("on", shufOn);
+            const shufTitle = "Shuffle: " + (shufOn ? "on" : "off");
+            if (els.shuf.title !== shufTitle) els.shuf.title = els.shuf.ariaLabel = shufTitle;
+
+            const rep = st.running ? (st.repeat || "none") : "none";
+            els.rep.classList.toggle("on", rep !== "none");
+            const repTitle = "Repeat: " + (rep === "track" ? "this song" : rep === "list" ? "playlist" : "off");
+            if (els.rep.title !== repTitle) els.rep.title = els.rep.ariaLabel = repTitle;
+            const repIcon = rep === "track" ? "repeatOne" : "repeat";
+            setIco(els.rep, PATH[repIcon], repIcon);
+        }
+
+        function syncVolume() {
+            const volDisp = api.settings.get("volume", true) ? "" : "none";
+            if (els.vol.style.display !== volDisp) {
+                els.vol.style.display = volDisp;
+                cachedBodyH = 0;
+            }
+            const hasVol = st.running && typeof st.volume === "number";
+            els.vol.classList.toggle("novol", !hasVol);
+            const shown = hasVol ? (st.muted ? 0 : st.volume) : 0;
+            setVar(els.vbar, "--p", shown + "%");
+            setText(els.vnum, hasVol ? String(shown) : "--");
+            const vTitle = st.muted ? "Unmute Spotify" : "Mute Spotify";
+            if (els.vbtn.title !== vTitle) els.vbtn.title = els.vbtn.ariaLabel = vTitle;
+            const volIcon = shown === 0 ? "volOff" : shown < 50 ? "volDown" : "volUp";
+            setIco(els.vbtn, PATH[volIcon], volIcon);
         }
 
         function render() {
             const hideIdle = api.settings.get("hideIdle", true);
             const compact = !!api.settings.get("compact", false);
             const showProg = api.settings.get("progress", true);
-            const nextCollapsed = !!api.settings.get("collapsed", false);
-            if (nextCollapsed !== isCollapsed) {
-                isCollapsed = nextCollapsed;
-                applyCollapsed(true);
-            }
 
-            card.style.display = (!st.running && hideIdle) ? "none" : "";
-            card.classList.toggle("playing", st.running && st.playing);
+            const wantDisplay = (!st.running && hideIdle) ? "none" : "";
+            if (card.style.display !== wantDisplay) card.style.display = wantDisplay;
             card.classList.toggle("idle", !st.running);
             card.classList.toggle("compact", compact);
-            card.classList.toggle("bsp-collapsed", isCollapsed);
-            els.rollBtn.title = isCollapsed ? "Expand Spotify player" : "Collapse Spotify player";
-            els.rollBtn.setAttribute("aria-label", isCollapsed ? "Expand Spotify player" : "Collapse Spotify player");
-            els.prog.style.display = showProg ? "" : "none";
-
-            if (lastLayoutCompact !== compact) {   // compact puts the buttons on the cover row
-                lastLayoutCompact = compact;
-                if (compact) els.row.insertBefore(els.ctl, els.eq); else els.bodyInner.prepend(els.ctl);
+            const progDisp = showProg ? "" : "none";
+            if (els.prog.style.display !== progDisp) {
+                els.prog.style.display = progDisp;
+                cachedBodyH = 0;
             }
+
+            if (lastLayoutCompact !== compact) {
+                lastLayoutCompact = compact;
+                cachedBodyH = 0;
+                if (compact) els.row.insertBefore(els.ctl, els.eq);
+                else els.bodyInner.prepend(els.ctl);
+            }
+
+            syncCollapseMeta();
+            syncPlayState();
+            syncControls();
+            syncVolume();
 
             const title = st.running ? (st.title || "Nothing playing") : "Spotify isn't running";
             const artist = st.running ? st.artist : "Open Spotify to use the controls";
-            const changed = els.title.textContent !== title;
+            const titleChanged = els.title.textContent !== title;
             setText(els.title, title);
             setText(els.artist, artist);
-            if (changed) fitTitle();
-
-            const wantPause = st.running && st.playing;
-            const icon = wantPause ? "pause" : "play";
-            if (els.play.getAttribute("data-icon") !== icon) {
-                els.play.setAttribute("data-icon", icon);
-                setIco(els.play, PATH[icon]);
-            }
+            if (titleChanged) fitTitle();
 
             const hasArt = st.running && art.src && art.key === st.key;
             card.classList.toggle("noart", !hasArt);
-            const url = hasArt ? 'url("' + art.src + '")' : "none";
-            if (els.art.getAttribute("data-src") !== (hasArt ? art.src.length + ":" + art.key : "")) {
-                els.art.setAttribute("data-src", hasArt ? art.src.length + ":" + art.key : "");
+            const artTag = hasArt ? art.src.length + ":" + art.key : "";
+            if (lastArtTag !== artTag) {
+                lastArtTag = artTag;
+                const url = hasArt ? 'url("' + art.src + '")' : "none";
                 els.art.style.backgroundImage = url;
                 els.bg.style.backgroundImage = url;
             }
 
-            const shufOn = st.running && !!st.shuffle;
-            els.shuf.classList.toggle("on", shufOn);
-            els.shuf.title = els.shuf.ariaLabel = "Shuffle: " + (shufOn ? "on" : "off");
-            const rep = st.running ? (st.repeat || "none") : "none";
-            els.rep.classList.toggle("on", rep !== "none");
-            els.rep.title = els.rep.ariaLabel = "Repeat: " + (rep === "track" ? "this song" : rep === "list" ? "playlist" : "off");
-            const repIcon = rep === "track" ? "repeatOne" : "repeat";
-            if (els.rep.getAttribute("data-icon") !== repIcon) {
-                els.rep.setAttribute("data-icon", repIcon);
-                setIco(els.rep, PATH[repIcon]);
-            }
-
-            els.vol.style.display = api.settings.get("volume", true) ? "" : "none";
-            const hasVol = st.running && typeof st.volume === "number";
-            els.vol.classList.toggle("novol", !hasVol);
-            const shown = hasVol ? (st.muted ? 0 : st.volume) : 0;
-            els.vbar.style.setProperty("--p", shown + "%");
-            setText(els.vnum, hasVol ? String(shown) : "--");
-            els.vbtn.title = els.vbtn.ariaLabel = st.muted ? "Unmute Spotify" : "Mute Spotify";
-            const volIcon = shown === 0 ? "volOff" : shown < 50 ? "volDown" : "volUp";
-            if (els.vbtn.getAttribute("data-icon") !== volIcon) {
-                els.vbtn.setAttribute("data-icon", volIcon);
-                setIco(els.vbtn, PATH[volIcon]);
-            }
             buildWave(st.running ? (st.key || st.title || "") + "|" + st.artist : "");
-            tick();
+            if (!isCollapsed && !isAnimating) tick();
         }
-        refreshSpotify = render;
+
+        refreshSpotify = () => {
+            const saved = readCollapsed();
+            if (saved !== isCollapsed) setCollapsed(saved, true, false);
+            render();
+        };
 
         // ---------- data from loader.js ----------
         const onMedia = e => {
@@ -591,14 +711,15 @@ let refreshSpotify = null;
             if (d.running === false) {
                 st = { running: false, playing: false, title: "", artist: "", pos: 0, dur: 0, key: "", shuffle: false, repeat: "none", volume: null, muted: false, at: performance.now() };
             } else {
-                const keepMode = performance.now() < holdModeUntil;
-                const keepVol = volDrag || performance.now() < holdVolUntil;
-                const playing = performance.now() < holdUntil ? st.playing : !!d.playing;
+                const now = performance.now();
+                const keepMode = now < holdModeUntil;
+                const keepVol = volDrag || now < holdVolUntil;
+                const playing = now < holdUntil ? st.playing : !!d.playing;
                 st = {
                     running: true, playing,
                     title: String(d.title || ""), artist: String(d.artist || ""),
                     pos: Number(d.pos) || 0, dur: Number(d.dur) || 0,
-                    key: String(d.key || ""), at: performance.now(),
+                    key: String(d.key || ""), at: now,
                     shuffle: keepMode ? st.shuffle : d.shuffle === true,
                     repeat: keepMode ? st.repeat : (d.repeat === "track" || d.repeat === "list" ? d.repeat : "none"),
                     volume: keepVol ? st.volume : (typeof d.volume === "number" ? d.volume : null),
@@ -610,10 +731,8 @@ let refreshSpotify = null;
         api.on(window, "beecord-media", onMedia);
         api.on(window, "blxstncord-media", onMedia);
 
-        // ---------- placing it above the user bar ----------
+        // ---------- placement above user bar ----------
         const MUTE_RE = /(?:^|\b)(mute|unmute|wycisz|wyciszenie)(?:\b|$)/i;
-        // never match anything inside our own card (its mute button used to be picked as "the user bar",
-        // which made the card try to insert itself into itself: "The new child element contains the parent")
         const usable = el => !card.contains(el) && !el.closest("#blxstncord-panel") && !el.closest("#beecord-panel") && !el.closest('[role="dialog"],[aria-modal="true"]');
         function findBar() {
             const sec = [...document.querySelectorAll('section[class*="panels"], section[aria-label="User status and settings"], [aria-label*="User area"]')].find(usable);
@@ -624,9 +743,10 @@ let refreshSpotify = null;
             const bar = mute ? (mute.closest("section") || mute.closest('[class*="container_"]') || mute.parentElement) : null;
             return bar && usable(bar) ? bar : null;
         }
+
         let placedAs = "";
         function mount() {
-            if (placedAs === "bar" && card.isConnected && card.parentElement && card.parentElement.firstElementChild === card) return;
+            if (placedAs === "bar" && card.isConnected && card.parentElement?.firstElementChild === card) return;
             const bar = findBar();
             let moved = false;
             if (bar) {
@@ -634,46 +754,59 @@ let refreshSpotify = null;
                 if (card.parentElement !== bar || bar.firstElementChild !== card) { bar.prepend(card); moved = true; }
                 if (placedAs !== "bar") { placedAs = "bar"; api.log("card placed above the user bar"); moved = true; }
             } else if (card.parentElement !== document.body) {
-                // e.g. while Discord's settings are open (no user bar on screen)
                 card.classList.add("bsp-float");
                 document.body.append(card);
                 if (placedAs !== "float") { placedAs = "float"; api.log("user bar not on screen, using a floating card"); moved = true; }
             }
             if (moved && card.style.display !== "none") fitTitle();
         }
-        // shared core watcher (one observer for all plugins), at most every 400 ms
         api.dom.observe(() => { try { mount(); } catch (e) { api.log("placement error: " + (e && e.message || e)); } }, { throttle: 400 });
 
-        // The dancing bars animate themselves via CSS (on the compositor). Here we only advance the
-        // progress fill + time text, which move <1px/sec, so ~15fps is plenty and avoids re-clipping the
-        // 36-bar waveform every frame. (Dragging the seek bar is handled separately and stays instant.)
-        let raf = 0, idle = 0;
+        // ~15fps progress ticker while expanded and visible; skipped when collapsed or hidden
+        let tickTimer = 0;
         const loop = () => {
-            raf = 0; idle = 0;
-            if (card.style.display !== "none" && st.playing && !document.hidden && !isCollapsed) { tick(); idle = setTimeout(loop, 80); }
-            else { if (card.style.display !== "none" && !isCollapsed && !document.hidden) tick(); idle = setTimeout(loop, 750); }
+            tickTimer = 0;
+            const active = card.style.display !== "none" && !document.hidden && !isCollapsed && !isAnimating;
+            if (active && st.playing) { tick(); tickTimer = setTimeout(loop, 80); }
+            else { if (active) tick(); tickTimer = setTimeout(loop, 750); }
         };
         loop();
 
         render();
         mount();
-        applyCollapsed(false);   // set the saved open/closed state without animating on load
+        setCollapsed(isCollapsed, false, false);
         send("start");
 
         api.cleanup(() => {
             send("stop");
-            cancelAnimationFrame(raf);
-            clearTimeout(idle);
+            clearTimeout(tickTimer);
+            clearTimeout(saveCollapseTimer);
+            if (titleRaf) cancelAnimationFrame(titleRaf);
+            if (bodyRo) bodyRo.disconnect();
+            cancelAnims();
             card.remove();
             refreshSpotify = null;
         });
     },
 
     options(api) {
-        const set = (k, v) => { api.settings.set(k, v); if (refreshSpotify) refreshSpotify(); };
+        const readCol = () => {
+            try {
+                const raw = localStorage.getItem("skycord_spotify_collapsed");
+                if (raw === "1" || raw === "0") return raw === "1";
+            } catch { }
+            return !!api.settings.get("collapsed", false);
+        };
+        const set = (k, v) => {
+            if (k === "collapsed") {
+                try { localStorage.setItem("skycord_spotify_collapsed", v ? "1" : "0"); } catch { }
+            }
+            api.settings.set(k, v);
+            if (refreshSpotify) refreshSpotify();
+        };
         return [
             api.ui.row("Collapse player into slim bar",
-                api.ui.toggle(api.settings.get("collapsed", false), v => set("collapsed", v))),
+                api.ui.toggle(readCol(), v => set("collapsed", v))),
             api.ui.row("Hide the card when Spotify isn't running",
                 api.ui.toggle(api.settings.get("hideIdle", true), v => set("hideIdle", v))),
             api.ui.row("Show progress bar",
