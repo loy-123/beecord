@@ -1341,11 +1341,87 @@
     /* Christmas string lights along top edge (both inside the panel and across Discord's top frame) */
     #blxstncord-panel .ig-xmas-lights,#bc-global-lights{position:absolute;top:0;left:0;right:0;height:24px;pointer-events:none;z-index:3;overflow:hidden}
     #bc-global-lights{position:fixed;top:0;left:72px;right:148px;height:22px;z-index:9991;contain:strict}
-    #bc-global-snow{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:9990;display:block;contain:strict}
+    #bc-global-snow,#bc-hover-snow{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:9990;display:block;contain:strict}
+    #bc-hover-snow{z-index:9992}
     #bc-home-cloud{width:32px;height:24px;display:block;pointer-events:none;object-fit:contain;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))}
     [data-list-item-id="guildsnav___home"],[data-list-item-id="guildsnav___home"]:hover,[data-list-item-id="guildsnav___home"] [class*="childWrapper"],[data-list-item-id="guildsnav___home"]:hover [class*="childWrapper"],[data-list-item-id="guildsnav___home"] [class*="wrapper"],[class*="listItem_"]:has([data-list-item-id="guildsnav___home"]) [class*="childWrapper"]{background:transparent!important;background-color:transparent!important;box-shadow:none!important}
     #bc-home-santa-hat{position:absolute;top:2px;left:50%;margin-left:-3px;width:18px;height:15px;pointer-events:none;z-index:4;transform:rotate(15deg);filter:drop-shadow(0 1px 2px rgba(0,0,0,.45))}
-    [data-bc-xmas="off"] #bc-global-lights,[data-bc-xmas="off"] #bc-global-snow,[data-bc-xmas="off"] #bc-home-santa-hat{display:none!important}
+    [data-bc-xmas="off"] #bc-global-lights,[data-bc-xmas="off"] #bc-global-snow,[data-bc-xmas="off"] #bc-hover-snow,[data-bc-xmas="off"] #bc-home-santa-hat{display:none!important}
+    @keyframes bc-snow-gather{from{opacity:0;transform:scaleY(.12)}to{opacity:1;transform:scaleY(1)}}
+    :is([data-bc-xmas="on"] [class*="tile_"],
+        [data-bc-xmas="on"] [class*="privateChannels_"] [class*="interactive_"],
+        [data-bc-xmas="on"] [class*="containerDefault_"] [class*="link_"],
+        [data-bc-xmas="on"] .bdf-folder-header,
+        [data-bc-xmas="on"] .bsp-card:not(.bsp-float):not(.bsp-animating),
+        [data-bc-xmas="on"] section[class*="panels_"] > [class*="container_"],
+        [data-bc-xmas="on"] section[class*="panels_"] > [class*="wrapper_"],
+        [data-bc-xmas="on"] [class*="channelTextArea_"] > [class*="scrollableContainer_"],
+        [data-bc-xmas="on"] [class*="embedWrapper_"],
+        [data-bc-xmas="on"] [class*="invite_"],
+        [data-bc-xmas="on"] .bc-poll-card,
+        [data-bc-xmas="on"] [class*="peopleListItem_"],
+        [data-bc-xmas="on"] [class*="searchBarComponent_"],
+        [data-bc-xmas="on"] #blxstncord-panel .fc-item,
+        [data-bc-xmas="on"] #blxstncord-panel .bt-item,
+        [data-bc-xmas="on"] #blxstncord-panel .st-card):not(.bdf-drop-combine){position:relative}
+    :is([data-bc-xmas="on"] [class*="tile_"],
+        [data-bc-xmas="on"] [class*="privateChannels_"] [class*="interactive_"],
+        [data-bc-xmas="on"] [class*="containerDefault_"] [class*="link_"],
+        [data-bc-xmas="on"] .bdf-folder-header,
+        [data-bc-xmas="on"] .bsp-card:not(.bsp-animating),
+        [data-bc-xmas="on"] section[class*="panels_"] > [class*="container_"],
+        [data-bc-xmas="on"] section[class*="panels_"] > [class*="wrapper_"],
+        [data-bc-xmas="on"] [class*="channelTextArea_"] > [class*="scrollableContainer_"],
+        [data-bc-xmas="on"] [class*="embedWrapper_"],
+        [data-bc-xmas="on"] [class*="invite_"],
+        [data-bc-xmas="on"] .bc-poll-card,
+        [data-bc-xmas="on"] [class*="peopleListItem_"],
+        [data-bc-xmas="on"] [class*="searchBarComponent_"],
+        [data-bc-xmas="on"] [class*="userPopoutOuter_"],
+        [data-bc-xmas="on"] [class*="userProfileModalOuter_"],
+        [data-bc-xmas="on"] [class*="accountProfilePopoutWrapper_"],
+        [data-bc-xmas="on"] [class*="popout_"],
+        [data-bc-xmas="on"] [class*="menu_"],
+        [data-bc-xmas="on"] #blxstncord-panel .fc-item,
+        [data-bc-xmas="on"] #blxstncord-panel .bt-item,
+        [data-bc-xmas="on"] #blxstncord-panel .st-card):not(.bdf-drop-combine):not(.bc-snow-shed)::after{
+        content:"";position:absolute;top:0;left:4px;right:4px;height:4px;pointer-events:none;z-index:6;
+        border-radius:4px 4px 2px 2px;transform-origin:top center;
+        background-image:
+            radial-gradient(18px 3.6px at 16px 0px,rgba(246,251,255,.88) 42%,rgba(205,232,255,.18) 76%,transparent 100%),
+            radial-gradient(24px 4px at 48px 0px,rgba(250,253,255,.92) 46%,rgba(205,232,255,.22) 78%,transparent 100%),
+            radial-gradient(15px 3.2px at 78px 0px,rgba(240,248,255,.84) 40%,rgba(205,232,255,.16) 74%,transparent 100%),
+            linear-gradient(to bottom,rgba(236,247,255,.4),rgba(205,232,255,.1) 55%,transparent 100%);
+        background-size:96px 4px,96px 4px,96px 4px,100% 4px;background-repeat:repeat-x;
+        animation:bc-snow-gather 3.8s ease-out both
+    }
+    :is([data-bc-xmas="on"] [class*="tile_"],
+        [data-bc-xmas="on"] [class*="privateChannels_"] [class*="interactive_"],
+        [data-bc-xmas="on"] [class*="containerDefault_"] [class*="link_"],
+        [data-bc-xmas="on"] .bdf-folder-header,
+        [data-bc-xmas="on"] .bsp-card:not(.bsp-animating),
+        [data-bc-xmas="on"] section[class*="panels_"] > [class*="container_"],
+        [data-bc-xmas="on"] section[class*="panels_"] > [class*="wrapper_"],
+        [data-bc-xmas="on"] [class*="channelTextArea_"] > [class*="scrollableContainer_"],
+        [data-bc-xmas="on"] [class*="embedWrapper_"],
+        [data-bc-xmas="on"] [class*="invite_"],
+        [data-bc-xmas="on"] .bc-poll-card,
+        [data-bc-xmas="on"] [class*="peopleListItem_"],
+        [data-bc-xmas="on"] [class*="searchBarComponent_"],
+        [data-bc-xmas="on"] [class*="userPopoutOuter_"],
+        [data-bc-xmas="on"] [class*="userProfileModalOuter_"],
+        [data-bc-xmas="on"] [class*="accountProfilePopoutWrapper_"],
+        [data-bc-xmas="on"] [class*="popout_"],
+        [data-bc-xmas="on"] [class*="menu_"],
+        [data-bc-xmas="on"] #blxstncord-panel .fc-item,
+        [data-bc-xmas="on"] #blxstncord-panel .bt-item,
+        [data-bc-xmas="on"] #blxstncord-panel .st-card):not(.bdf-drop-combine).bc-snow-shed::after{
+        content:"";position:absolute;top:0;left:4px;right:4px;height:4px;pointer-events:none;z-index:6;
+        border-radius:4px 4px 2px 2px;opacity:0;transform:translateY(5px) scaleY(.3);
+        background-image:linear-gradient(to bottom,rgba(236,247,255,.35),transparent);
+        transition:opacity .22s ease-out,transform .22s ease-out
+    }
+    .bsp-anim-wrap .bsp-card::after{display:none!important}
     #blxstncord-panel .ig-xmas-wire,#bc-global-lights .ig-xmas-wire{position:absolute;top:0;left:0;width:100%;height:18px;display:block}
     #blxstncord-panel .ig-xmas-bulb,#bc-global-lights .ig-xmas-bulb{position:absolute;transform:translateX(-50%);width:7px;height:11px;display:flex;flex-direction:column;align-items:center}
     #bc-global-lights .ig-xmas-bulb{transform:translateX(-50%) scale(.88)}
@@ -1800,6 +1876,173 @@
         row.append(hat);
     }
 
+    const HOVER_SNOW_SEL = [
+        '[class*="tile_"]',
+        '[class*="privateChannels_"] [class*="interactive_"]',
+        '[class*="containerDefault_"] [class*="link_"]',
+        '.bdf-folder-header',
+        '.bsp-card:not(.bsp-animating)',
+        'section[class*="panels_"] > [class*="container_"]',
+        'section[class*="panels_"] > [class*="wrapper_"]',
+        '[class*="channelTextArea_"] > [class*="scrollableContainer_"]',
+        '[class*="embedWrapper_"]',
+        '[class*="invite_"]',
+        '.bc-poll-card',
+        '[class*="peopleListItem_"]',
+        '[class*="searchBarComponent_"]',
+        '[class*="userPopoutOuter_"]',
+        '[class*="userProfileModalOuter_"]',
+        '[class*="accountProfilePopoutWrapper_"]',
+        '[class*="popout_"]',
+        '[class*="menu_"]',
+        '#blxstncord-panel .fc-item',
+        '#blxstncord-panel .bt-item',
+        '#blxstncord-panel .st-card'
+    ].join(",");
+    let hoverSnowBound = false;
+    let hoverSnowCanvas = null;
+    let hoverSnowCtx = null;
+    let hoverSnowRaf = 0;
+    let hoverSnowLast = 0;
+    let hoverSnowCw = 0, hoverSnowCh = 0, hoverSnowDpr = 1;
+    const hoverFlakes = [];
+    const hoverRegrowTimers = new WeakMap();
+
+    function syncHoverSnowCanvas() {
+        if (!hoverSnowCanvas) return;
+        hoverSnowDpr = Math.min(1.5, window.devicePixelRatio || 1);
+        hoverSnowCw = window.innerWidth;
+        hoverSnowCh = window.innerHeight;
+        hoverSnowCanvas.width = Math.max(1, Math.round(hoverSnowCw * hoverSnowDpr));
+        hoverSnowCanvas.height = Math.max(1, Math.round(hoverSnowCh * hoverSnowDpr));
+    }
+
+    function stepHoverSnow(now) {
+        hoverSnowRaf = 0;
+        if (!hoverSnowCanvas || !hoverSnowCanvas.isConnected || !hoverFlakes.length || !isXmasOn()) {
+            if (hoverSnowCtx && hoverSnowCw && hoverSnowCh) {
+                hoverSnowCtx.setTransform(hoverSnowDpr, 0, 0, hoverSnowDpr, 0, 0);
+                hoverSnowCtx.clearRect(0, 0, hoverSnowCw, hoverSnowCh);
+            }
+            hoverFlakes.length = 0;
+            return;
+        }
+        if (document.hidden) {
+            hoverSnowLast = now;
+            hoverSnowRaf = requestAnimationFrame(stepHoverSnow);
+            return;
+        }
+        const dt = Math.min(0.05, Math.max(0.001, (now - hoverSnowLast) / 1000));
+        hoverSnowLast = now;
+        const ctx = hoverSnowCtx;
+        ctx.setTransform(hoverSnowDpr, 0, 0, hoverSnowDpr, 0, 0);
+        ctx.clearRect(0, 0, hoverSnowCw, hoverSnowCh);
+
+        for (let i = hoverFlakes.length - 1; i >= 0; i--) {
+            const f = hoverFlakes[i];
+            f.age += dt;
+            if (f.age >= f.life) { hoverFlakes.splice(i, 1); continue; }
+            f.vy += 88 * dt;
+            f.x += (f.vx + Math.sin(f.age * f.sway + f.ph) * 14) * dt;
+            f.y += f.vy * dt;
+            const k = 1 - f.age / f.life;
+            const a = f.alpha * Math.pow(k, 1.35);
+            if (a <= 0.01) continue;
+            ctx.fillStyle = "rgba(236,246,255," + a.toFixed(3) + ")";
+            ctx.beginPath();
+            ctx.arc(f.x, f.y, f.r, 0, 6.283);
+            ctx.fill();
+        }
+        if (hoverFlakes.length) hoverSnowRaf = requestAnimationFrame(stepHoverSnow);
+        else { ctx.clearRect(0, 0, hoverSnowCw, hoverSnowCh); }
+    }
+
+    function spawnHoverBurst(box) {
+        if (!isXmasOn() || !motionOK() || !hoverSnowCanvas) return;
+        const r = box.getBoundingClientRect();
+        if (r.width < 24 || r.height < 16 || r.bottom <= 0 || r.top >= window.innerHeight) return;
+        if (!hoverSnowCw || !hoverSnowCh) syncHoverSnowCanvas();
+        const span = Math.max(12, r.width - 12);
+        const count = Math.min(34, Math.max(7, Math.round(r.width / 24)));
+        const maxFlakes = 180;
+        if (hoverFlakes.length > maxFlakes) hoverFlakes.splice(0, hoverFlakes.length - maxFlakes);
+        for (let i = 0; i < count; i++) {
+            hoverFlakes.push({
+                x: r.left + 6 + Math.random() * span,
+                y: r.top + 1 + Math.random() * 3,
+                vx: (Math.random() - 0.5) * 28,
+                vy: 24 + Math.random() * 42,
+                r: 1.05 + Math.random() * 1.25,
+                alpha: 0.55 + Math.random() * 0.35,
+                sway: 4 + Math.random() * 5,
+                ph: Math.random() * 6.283,
+                age: 0,
+                life: 0.52 + Math.random() * 0.42
+            });
+        }
+        if (!hoverSnowRaf) {
+            hoverSnowLast = performance.now();
+            hoverSnowRaf = requestAnimationFrame(stepHoverSnow);
+        }
+    }
+
+    function shedSnowBox(box) {
+        const t = hoverRegrowTimers.get(box);
+        if (t) { clearTimeout(t); hoverRegrowTimers.delete(box); }
+        if (box.classList.contains("bc-snow-shed")) return;
+        box.classList.add("bc-snow-shed");
+        spawnHoverBurst(box);
+    }
+
+    function scheduleSnowRegrow(box) {
+        const prev = hoverRegrowTimers.get(box);
+        if (prev) clearTimeout(prev);
+        hoverRegrowTimers.set(box, setTimeout(() => {
+            hoverRegrowTimers.delete(box);
+            if (box.isConnected) box.classList.remove("bc-snow-shed");
+        }, 1400));
+    }
+
+    function ensureHoverSnow() {
+        const active = !SAFE_MODE && isXmasOn();
+        const cur = document.getElementById("bc-hover-snow");
+        if (!active) {
+            hoverFlakes.length = 0;
+            if (hoverSnowRaf) { cancelAnimationFrame(hoverSnowRaf); hoverSnowRaf = 0; }
+            if (cur) cur.remove();
+            hoverSnowCanvas = null;
+            hoverSnowCtx = null;
+            for (const el of document.querySelectorAll(".bc-snow-shed")) el.classList.remove("bc-snow-shed");
+            return;
+        }
+        if (!cur) {
+            hoverSnowCanvas = h("canvas", { id: "bc-hover-snow", "aria-hidden": "true" });
+            hoverSnowCtx = hoverSnowCanvas.getContext("2d");
+            document.documentElement.append(hoverSnowCanvas);
+            syncHoverSnowCanvas();
+        } else if (!hoverSnowCanvas) {
+            hoverSnowCanvas = cur;
+            hoverSnowCtx = cur.getContext("2d");
+            syncHoverSnowCanvas();
+        }
+        if (hoverSnowBound) return;
+        hoverSnowBound = true;
+        window.addEventListener("resize", syncHoverSnowCanvas, { passive: true });
+        document.addEventListener("pointerover", e => {
+            if (!isXmasOn()) return;
+            const box = e.target && e.target.closest ? e.target.closest(HOVER_SNOW_SEL) : null;
+            if (!box || box.classList.contains("bdf-drop-combine")) return;
+            if (e.relatedTarget && box.contains(e.relatedTarget)) return;
+            shedSnowBox(box);
+        }, { passive: true });
+        document.addEventListener("pointerout", e => {
+            const box = e.target && e.target.closest ? e.target.closest(HOVER_SNOW_SEL) : null;
+            if (!box) return;
+            if (e.relatedTarget && box.contains(e.relatedTarget)) return;
+            scheduleSnowRegrow(box);
+        }, { passive: true });
+    }
+
     function syncGlobalXmas() {
         ensureHomeCloud();
         const active = !SAFE_MODE && isXmasOn();
@@ -1811,6 +2054,7 @@
                 try { if (snowEl.__stopSnow) snowEl.__stopSnow(); } catch { }
                 snowEl.remove();
             }
+            ensureHoverSnow();
             ensureHomeSantaHat();
             return;
         }
@@ -1829,6 +2073,7 @@
         if (!lightsEl) {
             document.documentElement.append(buildXmasLights({ id: "bc-global-lights", loops: 12, count: 18 }));
         }
+        ensureHoverSnow();
         ensureHomeSantaHat();
     }
 
