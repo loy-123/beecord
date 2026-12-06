@@ -93,6 +93,10 @@ let refreshSpotify = null;
             background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.1);transition:background .14s,color .14s,border-color .14s;z-index:20;cursor:pointer}
         .bsp-roll-btn:hover{background:rgba(255,255,255,.2);color:#fff;border-color:rgba(255,255,255,.25)}
         .bsp-roll-svg{width:12px;height:12px;fill:currentColor;will-change:transform;transition:transform .18s cubic-bezier(.3,1.5,.5,1)}
+        .bsp-anim-stage{position:fixed;overflow:hidden;border-radius:8px;pointer-events:none;z-index:9999;contain:strict}
+        .bsp-anim-wrap{position:absolute;inset:0;border-radius:8px;overflow:hidden;will-change:transform,opacity;transform:translateZ(0);backface-visibility:hidden}
+        .bsp-anim-wrap>.bsp-card{position:relative!important;inset:auto!important;margin:0!important;width:100%!important;height:100%!important;animation:none!important;contain:none}
+        .bsp-anim-wrap .bsp-wave i,.bsp-anim-wrap .bsp-btn.main::before,.bsp-anim-wrap .bsp-art{animation:none!important}
         .bsp-card.bsp-collapsed .bsp-roll-svg{transform:rotate(180deg)}
 
         /* Collapsible body: WAAPI drives height/opacity while body-inner stays on a GPU layer */
@@ -453,23 +457,10 @@ let refreshSpotify = null;
         const card = h("div", { class: "bsp-card noart idle", "data-bsp": "1" }, els.rollBtn, els.bg, els.row, els.body);
         card.style.display = "none";
 
-        // ---------- zero-lag collapse / expand engine ----------
-        let cachedBodyH = 0;
-        let bodyAnim = null;
-        let innerAnim = null;
+        // ---------- zero-lag 240Hz compositor collapse / expand engine ----------
+        let activeStage = null;
+        let activeAnims = [];
         let isAnimating = false;
-
-        // Passively cache natural expanded height so arrow click never forces synchronous layout.
-        const bodyRo = typeof ResizeObserver === "function"
-            ? new ResizeObserver(entries => {
-                if (isCollapsed || isAnimating) return;
-                for (const entry of entries) {
-                    const boxH = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height;
-                    if (boxH > 1) cachedBodyH = Math.ceil(boxH);
-                }
-            })
-            : null;
-        if (bodyRo) bodyRo.observe(els.bodyInner);
 
         const bcMotionOK = () => {
             try {
@@ -478,12 +469,22 @@ let refreshSpotify = null;
             } catch { return true; }
         };
 
+        const resolveSolidBg = el => {
+            let cur = el;
+            while (cur && cur.nodeType === 1) {
+                const c = getComputedStyle(cur).backgroundColor;
+                if (c && c !== "transparent" && !/^rgba\(\s*0\s*,\s*0\s*,\s*0\s*,\s*0\s*\)$/.test(c)) return c;
+                cur = cur.parentElement;
+            }
+            return "#0b111b";
+        };
+
         const cancelAnims = () => {
-            const b = bodyAnim, i = innerAnim;
-            bodyAnim = null;
-            innerAnim = null;
-            if (b) { try { b.cancel(); } catch { } }
-            if (i) { try { i.cancel(); } catch { } }
+            const anims = activeAnims;
+            activeAnims = [];
+            for (const a of anims) { try { a.cancel(); } catch { } }
+            if (activeStage) { activeStage.remove(); activeStage = null; }
+            card.style.visibility = "";
             isAnimating = false;
             card.classList.remove("bsp-animating");
         };
@@ -495,64 +496,117 @@ let refreshSpotify = null;
             if (els.rollBtn.getAttribute("aria-label") !== label) els.rollBtn.setAttribute("aria-label", label);
         };
 
-        const settleCollapse = () => {
-            cancelAnims();
+        const applyDomCollapsedState = () => {
+            syncCollapseMeta();
             els.body.style.height = isCollapsed ? "0px" : "auto";
             els.body.style.opacity = isCollapsed ? "0" : "1";
             els.body.style.display = isCollapsed ? "none" : "";
             els.bodyInner.style.transform = "";
-            if (!isCollapsed) {
-                tick();
-                fitTitle();
-            } else {
-                fitTitle();
-            }
         };
 
-        const measureBodyHeight = () => {
-            if (cachedBodyH > 1) return cachedBodyH;
-            const prevDisplay = els.body.style.display;
-            const prevHeight = els.body.style.height;
-            els.body.style.height = "auto";
-            els.body.style.display = "";
-            const hVal = Math.max(1, els.bodyInner.offsetHeight);
-            cachedBodyH = hVal;
-            els.body.style.display = prevDisplay;
-            els.body.style.height = prevHeight;
-            return hVal;
+        const makeSnap = () => {
+            const snap = card.cloneNode(true);
+            snap.removeAttribute("data-bsp");
+            snap.classList.remove("bsp-float", "bsp-animating");
+            snap.style.visibility = "visible";
+            const snapBody = snap.querySelector(".bsp-body");
+            if (snapBody) { snapBody.style.display = ""; snapBody.style.height = "auto"; snapBody.style.opacity = "1"; }
+            return snap;
         };
 
         const animateCollapse = () => {
             cancelAnims();
-            syncCollapseMeta();
-            if (!bcMotionOK()) { settleCollapse(); return; }
+            if (!bcMotionOK() || !card.isConnected || card.style.display === "none") {
+                applyDomCollapsedState();
+                if (!isCollapsed) tick();
+                fitTitle();
+                return;
+            }
 
-            const full = measureBodyHeight();
-            const fromH = isCollapsed ? full : 0;
-            const toH = isCollapsed ? 0 : full;
-            const fromOp = isCollapsed ? 1 : 0;
-            const toOp = isCollapsed ? 0 : 1;
-            const fromY = isCollapsed ? "translate3d(0,0,0)" : "translate3d(0,-6px,0)";
-            const toY = isCollapsed ? "translate3d(0,-6px,0)" : "translate3d(0,0,0)";
+            const host = document.querySelector("#app-mount") || document.body;
+            const bg = resolveSolidBg(card.parentElement);
+            const startRect = card.getBoundingClientRect();
+            if (startRect.height < 2) {
+                applyDomCollapsedState();
+                if (!isCollapsed) tick();
+                fitTitle();
+                return;
+            }
 
+            let snap, fullRect, deltaY;
+            if (isCollapsed) {
+                // Capture expanded card before collapsing in-flow node once behind stage.
+                fullRect = startRect;
+                snap = makeSnap();
+                applyDomCollapsedState();
+                const slimRect = card.getBoundingClientRect();
+                deltaY = Math.max(1, Math.round(fullRect.height - slimRect.height));
+            } else {
+                // Expand in-flow node invisibly once so stage glides cleanly into its exact box.
+                applyDomCollapsedState();
+                tick();
+                card.style.visibility = "hidden";
+                fullRect = card.getBoundingClientRect();
+                deltaY = Math.max(1, Math.round(fullRect.height - startRect.height));
+                snap = makeSnap();
+            }
+
+            const stage = h("div", { class: "bsp-anim-stage" });
+            stage.style.left = fullRect.left + "px";
+            stage.style.top = fullRect.top + "px";
+            stage.style.width = fullRect.width + "px";
+            stage.style.height = fullRect.height + "px";
+
+            const wrap = h("div", { class: "bsp-anim-wrap" });
+            wrap.style.backgroundColor = bg;
+            wrap.append(snap);
+            stage.append(wrap);
+            host.append(stage);
+
+            activeStage = stage;
             isAnimating = true;
             card.classList.add("bsp-animating");
-            els.body.style.display = "";
-            els.body.style.height = fromH + "px";
-            els.body.style.opacity = String(fromOp);
 
-            const timing = { duration: 155, easing: "cubic-bezier(.22,.61,.36,1)", fill: "forwards" };
-            const activeBody = els.body.animate([{ height: fromH + "px", opacity: fromOp }, { height: toH + "px", opacity: toOp }], timing);
-            const activeInner = els.bodyInner.animate([{ transform: fromY }, { transform: toY }], timing);
-            bodyAnim = activeBody;
-            innerAnim = activeInner;
+            const dur = 210;
+            const ease = "cubic-bezier(0.22, 1, 0.36, 1)";
+            const fromY = isCollapsed ? "translate3d(0,0,0)" : `translate3d(0,${deltaY}px,0)`;
+            const toY = isCollapsed ? `translate3d(0,${deltaY}px,0)` : "translate3d(0,0,0)";
+
+            const moveAnim = wrap.animate([{ transform: fromY }, { transform: toY }], { duration: dur, easing: ease, fill: "forwards" });
+            const fadeAnim = wrap.animate(
+                isCollapsed
+                    ? [{ opacity: 1, offset: 0 }, { opacity: 1, offset: 0.78 }, { opacity: 0, offset: 1 }]
+                    : [{ opacity: 1 }, { opacity: 1 }],
+                { duration: dur, easing: "linear", fill: "forwards" }
+            );
+            const anims = [moveAnim, fadeAnim];
+
+            const snapBody = snap.querySelector(".bsp-body");
+            if (snapBody) {
+                anims.push(snapBody.animate(
+                    isCollapsed
+                        ? [{ opacity: 1, offset: 0 }, { opacity: 0, offset: 0.75 }, { opacity: 0, offset: 1 }]
+                        : [{ opacity: 0 }, { opacity: 1 }],
+                    { duration: dur, easing: ease, fill: "forwards" }
+                ));
+            }
+            const snapArrow = snap.querySelector(".bsp-roll-svg");
+            if (snapArrow) {
+                anims.push(snapArrow.animate(
+                    [{ transform: isCollapsed ? "rotate(0deg)" : "rotate(180deg)" }, { transform: isCollapsed ? "rotate(180deg)" : "rotate(0deg)" }],
+                    { duration: dur, easing: ease, fill: "forwards" }
+                ));
+            }
+            activeAnims = anims;
 
             const finish = () => {
-                if (bodyAnim !== activeBody) return;
-                settleCollapse();
+                if (activeStage !== stage) return;
+                cancelAnims();
+                if (!isCollapsed) tick();
+                fitTitle();
             };
-            activeBody.onfinish = finish;
-            activeBody.oncancel = finish;
+            moveAnim.onfinish = finish;
+            moveAnim.oncancel = finish;
         };
 
         const setCollapsed = (next, animate, persist = true) => {
@@ -561,7 +615,12 @@ let refreshSpotify = null;
             isCollapsed = target;
             if (persist) schedulePersistCollapsed(isCollapsed);
             if (animate) animateCollapse();
-            else { syncCollapseMeta(); settleCollapse(); }
+            else {
+                cancelAnims();
+                applyDomCollapsedState();
+                if (!isCollapsed) tick();
+                fitTitle();
+            }
         };
 
         els.rollBtn.addEventListener("click", e => {
@@ -635,10 +694,7 @@ let refreshSpotify = null;
 
         function syncVolume() {
             const volDisp = api.settings.get("volume", true) ? "" : "none";
-            if (els.vol.style.display !== volDisp) {
-                els.vol.style.display = volDisp;
-                cachedBodyH = 0;
-            }
+            if (els.vol.style.display !== volDisp) els.vol.style.display = volDisp;
             const hasVol = st.running && typeof st.volume === "number";
             els.vol.classList.toggle("novol", !hasVol);
             const shown = hasVol ? (st.muted ? 0 : st.volume) : 0;
@@ -660,14 +716,10 @@ let refreshSpotify = null;
             card.classList.toggle("idle", !st.running);
             card.classList.toggle("compact", compact);
             const progDisp = showProg ? "" : "none";
-            if (els.prog.style.display !== progDisp) {
-                els.prog.style.display = progDisp;
-                cachedBodyH = 0;
-            }
+            if (els.prog.style.display !== progDisp) els.prog.style.display = progDisp;
 
             if (lastLayoutCompact !== compact) {
                 lastLayoutCompact = compact;
-                cachedBodyH = 0;
                 if (compact) els.row.insertBefore(els.ctl, els.eq);
                 else els.bodyInner.prepend(els.ctl);
             }
@@ -782,7 +834,6 @@ let refreshSpotify = null;
             clearTimeout(tickTimer);
             clearTimeout(saveCollapseTimer);
             if (titleRaf) cancelAnimationFrame(titleRaf);
-            if (bodyRo) bodyRo.disconnect();
             cancelAnims();
             card.remove();
             refreshSpotify = null;
