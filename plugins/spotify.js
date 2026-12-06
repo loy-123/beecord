@@ -457,10 +457,28 @@ let refreshSpotify = null;
         const card = h("div", { class: "bsp-card noart idle", "data-bsp": "1" }, els.rollBtn, els.bg, els.row, els.body);
         card.style.display = "none";
 
-        // ---------- zero-lag 240Hz compositor collapse / expand engine ----------
+        // ---------- instant 240Hz compositor collapse / expand engine ----------
         let activeStage = null;
         let activeAnims = [];
+        let pendingDomRaf = 0;
         let isAnimating = false;
+        let cachedFullH = 0;
+        let cachedSlimH = 0;
+        let cachedBg = "";
+
+        const cardRo = typeof ResizeObserver === "function"
+            ? new ResizeObserver(entries => {
+                if (isAnimating || card.style.display === "none") return;
+                for (const entry of entries) {
+                    const hVal = Math.round(entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height);
+                    if (hVal > 1) {
+                        if (isCollapsed) cachedSlimH = hVal;
+                        else cachedFullH = hVal;
+                    }
+                }
+            })
+            : null;
+        if (cardRo) cardRo.observe(card);
 
         const bcMotionOK = () => {
             try {
@@ -470,16 +488,33 @@ let refreshSpotify = null;
         };
 
         const resolveSolidBg = el => {
+            if (cachedBg) return cachedBg;
             let cur = el;
             while (cur && cur.nodeType === 1) {
                 const c = getComputedStyle(cur).backgroundColor;
-                if (c && c !== "transparent" && !/^rgba\(\s*0\s*,\s*0\s*,\s*0\s*,\s*0\s*\)$/.test(c)) return c;
+                if (c && c !== "transparent" && !/^rgba\(\s*0\s*,\s*0\s*,\s*0\s*,\s*0\s*\)$/.test(c)) {
+                    cachedBg = c;
+                    return c;
+                }
                 cur = cur.parentElement;
             }
             return "#0b111b";
         };
 
+        const applyDomCollapsedState = () => {
+            syncCollapseMeta();
+            els.body.style.height = isCollapsed ? "0px" : "auto";
+            els.body.style.opacity = isCollapsed ? "0" : "1";
+            els.body.style.display = isCollapsed ? "none" : "";
+            els.bodyInner.style.transform = "";
+        };
+
         const cancelAnims = () => {
+            if (pendingDomRaf) {
+                cancelAnimationFrame(pendingDomRaf);
+                pendingDomRaf = 0;
+                applyDomCollapsedState();
+            }
             const anims = activeAnims;
             activeAnims = [];
             for (const a of anims) { try { a.cancel(); } catch { } }
@@ -496,18 +531,11 @@ let refreshSpotify = null;
             if (els.rollBtn.getAttribute("aria-label") !== label) els.rollBtn.setAttribute("aria-label", label);
         };
 
-        const applyDomCollapsedState = () => {
-            syncCollapseMeta();
-            els.body.style.height = isCollapsed ? "0px" : "auto";
-            els.body.style.opacity = isCollapsed ? "0" : "1";
-            els.body.style.display = isCollapsed ? "none" : "";
-            els.bodyInner.style.transform = "";
-        };
-
-        const makeSnap = () => {
+        const makeSnap = expandView => {
             const snap = card.cloneNode(true);
             snap.removeAttribute("data-bsp");
             snap.classList.remove("bsp-float", "bsp-animating");
+            if (expandView) snap.classList.remove("bsp-collapsed");
             snap.style.visibility = "visible";
             const snapBody = snap.querySelector(".bsp-body");
             if (snapBody) { snapBody.style.display = ""; snapBody.style.height = "auto"; snapBody.style.opacity = "1"; }
@@ -533,22 +561,30 @@ let refreshSpotify = null;
                 return;
             }
 
-            let snap, fullRect, deltaY;
+            let snap, fullRect, deltaY, needImmediateDom = false;
             if (isCollapsed) {
-                // Capture expanded card before collapsing in-flow node once behind stage.
+                cachedFullH = Math.round(startRect.height);
+                const slimH = cachedSlimH || 51;
                 fullRect = startRect;
-                snap = makeSnap();
-                applyDomCollapsedState();
-                const slimRect = card.getBoundingClientRect();
-                deltaY = Math.max(1, Math.round(fullRect.height - slimRect.height));
+                deltaY = Math.max(1, cachedFullH - slimH);
+                snap = makeSnap(false);
             } else {
-                // Expand in-flow node invisibly once so stage glides cleanly into its exact box.
-                applyDomCollapsedState();
                 tick();
-                card.style.visibility = "hidden";
-                fullRect = card.getBoundingClientRect();
-                deltaY = Math.max(1, Math.round(fullRect.height - startRect.height));
-                snap = makeSnap();
+                cachedSlimH = Math.round(startRect.height);
+                if (cachedFullH > cachedSlimH) {
+                    fullRect = { left: startRect.left, top: startRect.bottom - cachedFullH, width: startRect.width, height: cachedFullH };
+                    deltaY = cachedFullH - cachedSlimH;
+                    snap = makeSnap(true);
+                } else {
+                    // Cold-start expand with no cached full height yet: measure once.
+                    applyDomCollapsedState();
+                    card.style.visibility = "hidden";
+                    fullRect = card.getBoundingClientRect();
+                    cachedFullH = Math.round(fullRect.height);
+                    deltaY = Math.max(1, cachedFullH - cachedSlimH);
+                    snap = makeSnap(true);
+                    needImmediateDom = true;
+                }
             }
 
             const stage = h("div", { class: "bsp-anim-stage" });
@@ -567,7 +603,7 @@ let refreshSpotify = null;
             isAnimating = true;
             card.classList.add("bsp-animating");
 
-            const dur = 210;
+            const dur = 195;
             const ease = "cubic-bezier(0.22, 1, 0.36, 1)";
             const fromY = isCollapsed ? "translate3d(0,0,0)" : `translate3d(0,${deltaY}px,0)`;
             const toY = isCollapsed ? `translate3d(0,${deltaY}px,0)` : "translate3d(0,0,0)";
@@ -599,6 +635,16 @@ let refreshSpotify = null;
             }
             activeAnims = anims;
 
+            // Defer sidebar layout update by 1 frame so GPU animation commits with 0ms delay.
+            if (!needImmediateDom) {
+                pendingDomRaf = requestAnimationFrame(() => {
+                    pendingDomRaf = 0;
+                    if (activeStage !== stage) return;
+                    if (!isCollapsed) card.style.visibility = "hidden";
+                    applyDomCollapsedState();
+                });
+            }
+
             const finish = () => {
                 if (activeStage !== stage) return;
                 cancelAnims();
@@ -623,13 +669,31 @@ let refreshSpotify = null;
             }
         };
 
+        let skipRollClick = false;
+        els.rollBtn.addEventListener("pointerdown", e => {
+            if (e.button !== 0) return;
+            e.preventDefault();
+            e.stopPropagation();
+            skipRollClick = true;
+            setCollapsed(!isCollapsed, true);
+        });
         els.rollBtn.addEventListener("click", e => {
             e.preventDefault();
             e.stopPropagation();
+            if (skipRollClick) { skipRollClick = false; return; }
             setCollapsed(!isCollapsed, true);
         });
 
+        let skipCardClick = false;
+        card.addEventListener("pointerdown", e => {
+            if (e.button === 0 && isCollapsed && !e.target.closest("button")) {
+                e.stopPropagation();
+                skipCardClick = true;
+                setCollapsed(false, true);
+            }
+        });
         card.addEventListener("click", e => {
+            if (skipCardClick) { skipCardClick = false; e.stopPropagation(); return; }
             if (isCollapsed && !e.target.closest("button")) {
                 setCollapsed(false, true);
             } else {
@@ -694,7 +758,10 @@ let refreshSpotify = null;
 
         function syncVolume() {
             const volDisp = api.settings.get("volume", true) ? "" : "none";
-            if (els.vol.style.display !== volDisp) els.vol.style.display = volDisp;
+            if (els.vol.style.display !== volDisp) {
+                els.vol.style.display = volDisp;
+                cachedFullH = 0;
+            }
             const hasVol = st.running && typeof st.volume === "number";
             els.vol.classList.toggle("novol", !hasVol);
             const shown = hasVol ? (st.muted ? 0 : st.volume) : 0;
@@ -716,10 +783,14 @@ let refreshSpotify = null;
             card.classList.toggle("idle", !st.running);
             card.classList.toggle("compact", compact);
             const progDisp = showProg ? "" : "none";
-            if (els.prog.style.display !== progDisp) els.prog.style.display = progDisp;
+            if (els.prog.style.display !== progDisp) {
+                els.prog.style.display = progDisp;
+                cachedFullH = 0;
+            }
 
             if (lastLayoutCompact !== compact) {
                 lastLayoutCompact = compact;
+                cachedFullH = 0;
                 if (compact) els.row.insertBefore(els.ctl, els.eq);
                 else els.bodyInner.prepend(els.ctl);
             }
@@ -834,6 +905,7 @@ let refreshSpotify = null;
             clearTimeout(tickTimer);
             clearTimeout(saveCollapseTimer);
             if (titleRaf) cancelAnimationFrame(titleRaf);
+            if (cardRo) cardRo.disconnect();
             cancelAnims();
             card.remove();
             refreshSpotify = null;
