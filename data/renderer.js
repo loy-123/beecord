@@ -3485,7 +3485,7 @@
         };
         try {
             const st = document.createElement("style"); st.setAttribute("data-beecord", "ranks");
-            st.textContent = ".bc-rank-badge{display:inline-flex;align-items:center;margin-left:6px;padding:0 6px;height:15px;border-radius:5px;vertical-align:middle;font:800 9.5px/15px var(--ig-font,ui-monospace,monospace);letter-spacing:.04em;white-space:nowrap;position:relative;top:-1px;color:var(--rc,#9dbfea);background:color-mix(in srgb,var(--rc,#9dbfea) 15%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--rc,#9dbfea) 45%,transparent)}.bc-rank-badge.bc-glow{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--rc) 55%,transparent),0 0 7px color-mix(in srgb,var(--rc) 38%,transparent)}";
+            st.textContent = ".bc-rank-badge{display:inline-flex;flex:none;align-items:center;margin-left:6px;padding:0 6px;height:15px;border-radius:5px;vertical-align:middle;font:800 9.5px/15px var(--ig-font,ui-monospace,monospace);letter-spacing:.04em;white-space:nowrap;text-shadow:none;position:relative;top:-1px;color:var(--rc,#9dbfea);background:color-mix(in srgb,var(--rc,#9dbfea) 15%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--rc,#9dbfea) 45%,transparent)}.bc-rank-badge.bc-glow{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--rc) 55%,transparent),0 0 7px color-mix(in srgb,var(--rc) 38%,transparent)}";
             (document.head || document.documentElement).append(st);
         } catch { }
 
@@ -3516,29 +3516,82 @@
                 return (msg && msg.author && msg.author.id) || null;
             } catch { return null; }
         };
+        const SNOW = /^\d{17,20}$/;
+        const PROF_SEL = '[class*="accountProfilePopout"], [class*="userPopoutOuter"], [class*="userProfileOuter"], [class*="userProfileModalOuter"], [class*="profilePanel"]';
+        const fiberOf = el => { try { for (const k of Object.keys(el)) if (k.startsWith("__reactFiber$") || k.startsWith("__reactInternalInstance$")) return el[k]; } catch { } return null; };
+        const profileUserId = el => {
+            try {
+                let f = fiberOf(el);
+                for (let i = 0; f && i < 65; i++, f = f.return) {
+                    const p = f.memoizedProps;
+                    if (!p || typeof p !== "object") continue;
+                    for (const x of [p.user && p.user.id, p.currentUser && p.currentUser.id, p.userId, p.user_id,
+                                     p.profileUser && p.profileUser.id, p.targetUser && p.targetUser.id,
+                                     p.member && p.member.userId, p.profile && p.profile.userId, p.displayProfile && p.displayProfile.userId]) {
+                        if (typeof x === "string" && SNOW.test(x)) return x;
+                    }
+                }
+                if (el.closest && el.closest('[class*="accountProfilePopout"]')) return myId();
+            } catch { }
+            return null;
+        };
+        const buildBadge = (uid, r, bee) => {
+            if (!uid) return null;
+            const u = r.users[uid];
+            // an assigned rank shows to EVERYONE (not gated on presence, so it never
+            // becomes "only visible to yourself"); a generic beecord badge still needs
+            // the user to be a confirmed beecord user (presence set).
+            if (!u && !bee.has(uid)) return null;
+            const rank = (u && u.rank && r.ranks[u.rank]) || GENERIC;
+            const b = document.createElement("span");
+            b.className = "bc-rank-badge" + (rank.glow ? " bc-glow" : "");
+            b.textContent = rank.label || "";
+            b.style.setProperty("--rc", rank.color || "#9dbfea");
+            b.title = rank.label + " · UID " + ((u && u.uid) || deriveUid(uid));
+            return b;
+        };
+        const attachBadge = (el, uid, r, bee, prop, allowInsideBlock) => {
+            if (el[prop] === uid && (!uid || (el.__bcBadge && el.__bcBadge.isConnected))) return;
+            el[prop] = uid;
+            if (el.__bcBadge && el.__bcBadge.parentNode) el.__bcBadge.remove();
+            el.__bcBadge = null;
+            const b = buildBadge(uid, r, bee);
+            if (!b) return;
+            el.__bcBadge = b;
+            try {
+                if (allowInsideBlock) {
+                    const disp = getComputedStyle(el).display;
+                    const pDisp = el.parentElement ? getComputedStyle(el.parentElement).display : "";
+                    if (disp === "block" && pDisp !== "flex" && pDisp !== "inline-flex") { el.append(b); return; }
+                }
+                el.insertAdjacentElement("afterend", b);
+            } catch { }
+        };
         const scan = () => {
             if (document.hidden) return;
             const r = reg(); const bee = beecordUsers();
             for (const el of document.querySelectorAll('[id^="chat-messages-"] [class*="username_"]')) {
-                const aid = authorId(el);
-                if (el.__bcAuthor === aid) continue;
-                el.__bcAuthor = aid;
-                if (el.__bcBadge && el.__bcBadge.parentNode) el.__bcBadge.remove();
-                el.__bcBadge = null;
-                if (!aid) continue;
-                const u = r.users[aid];
-                // an assigned rank shows to EVERYONE (not gated on presence, so it never
-                // becomes "only visible to yourself"); a generic beecord badge still needs
-                // the user to be a confirmed beecord user (presence set).
-                if (!u && !bee.has(aid)) continue;
-                const rank = (u && u.rank && r.ranks[u.rank]) || GENERIC;   // their rank, or a generic beecord badge
-                const b = document.createElement("span"); b.className = "bc-rank-badge" + (rank.glow ? " bc-glow" : ""); b.textContent = rank.label || "";
-                b.style.setProperty("--rc", rank.color || "#9dbfea"); b.title = rank.label + " · UID " + ((u && u.uid) || deriveUid(aid));
-                el.__bcBadge = b; try { el.insertAdjacentElement("afterend", b); } catch { }
+                attachBadge(el, authorId(el), r, bee, "__bcAuthor", false);
+            }
+            const profs = [...document.querySelectorAll(PROF_SEL)];
+            const innerProfs = profs.filter(p => !profs.some(o => o !== p && p.contains(o)));
+            for (const prof of innerProfs) {
+                const nameEl = prof.querySelector('[class*="userText_"] [class*="nickname_"], [class*="nicknameIcons_"] [class*="nickname_"], [class*="nickname_"], [class*="userTagUsername_"]');
+                if (!nameEl) continue;
+                const uid = profileUserId(nameEl) || profileUserId(prof);
+                attachBadge(nameEl, uid, r, bee, "__bcProfileUid", true);
             }
         };
         try { addDomWatcher(scan, { throttle: 400 }, "ranks"); } catch { }
-        window.addEventListener("beecord-ranks", () => { try { for (const el of document.querySelectorAll('[class*="username_"]')) el.__bcAuthor = undefined; scan(); } catch { } });
+        window.addEventListener("beecord-ranks", () => {
+            try {
+                for (const el of document.querySelectorAll('[class*="username_"], [class*="nickname_"], [class*="userTagUsername_"]')) {
+                    el.__bcAuthor = undefined;
+                    el.__bcProfileUid = undefined;
+                }
+                scan();
+            } catch { }
+        });
     })();
 
     // ---- broadcast events: the owner can push an on-screen effect to every beecord client ----
