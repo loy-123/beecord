@@ -979,6 +979,8 @@
     #bc-topbar-plugins-btn:hover{color:var(--interactive-hover,#f2f3f5);background:var(--background-modifier-hover,rgba(255,255,255,.08))}
     #bc-topbar-plugins-btn.on{color:var(--ig-accent,#9dbfea);background:rgba(var(--ig-accent-rgb,157,191,234),.16)}
     #bc-topbar-plugins-btn svg{width:17px;height:17px;fill:currentColor;display:block}
+    section[class*="panels_"],section[class*="panels_"]>[class*="container_"],section[class*="panels_"]>[class*="wrapper_"],section[class*="panels_"] [class*="avatarWrapper_"]{border:none!important;outline:none!important;box-shadow:none!important}
+    section[class*="panels_"]{background:transparent!important}
     @media (prefers-reduced-motion:reduce){:root:not([data-bc-motion="on"]) #blxstncord-panel *{animation:none!important;transition:none!important}}`;
 
     function ensureStyle() {
@@ -1352,8 +1354,6 @@
         [data-bc-xmas="on"] [class*="privateChannels_"] [class*="interactive_"],
         [data-bc-xmas="on"] .bdf-folder-header,
         [data-bc-xmas="on"] .bsp-card:not(.bsp-float):not(.bsp-animating),
-        [data-bc-xmas="on"] section[class*="panels_"] > [class*="container_"],
-        [data-bc-xmas="on"] section[class*="panels_"] > [class*="wrapper_"],
         [data-bc-xmas="on"] [class*="channelTextArea_"] > [class*="scrollableContainer_"],
         [data-bc-xmas="on"] [class*="embedWrapper_"],
         [data-bc-xmas="on"] [class*="invite_"],
@@ -1365,8 +1365,6 @@
     :is([data-bc-xmas="on"] [class*="tile_"],
         [data-bc-xmas="on"] .bdf-folder-header,
         [data-bc-xmas="on"] .bsp-card:not(.bsp-animating),
-        [data-bc-xmas="on"] section[class*="panels_"] > [class*="container_"],
-        [data-bc-xmas="on"] section[class*="panels_"] > [class*="wrapper_"],
         [data-bc-xmas="on"] [class*="channelTextArea_"] > [class*="scrollableContainer_"],
         [data-bc-xmas="on"] [class*="embedWrapper_"],
         [data-bc-xmas="on"] [class*="invite_"],
@@ -1400,8 +1398,6 @@
         [data-bc-xmas="on"] [class*="privateChannels_"] [class*="interactive_"],
         [data-bc-xmas="on"] .bdf-folder-header,
         [data-bc-xmas="on"] .bsp-card:not(.bsp-animating),
-        [data-bc-xmas="on"] section[class*="panels_"] > [class*="container_"],
-        [data-bc-xmas="on"] section[class*="panels_"] > [class*="wrapper_"],
         [data-bc-xmas="on"] [class*="channelTextArea_"] > [class*="scrollableContainer_"],
         [data-bc-xmas="on"] [class*="embedWrapper_"],
         [data-bc-xmas="on"] [class*="invite_"],
@@ -1878,8 +1874,6 @@
         '[class*="privateChannels_"] [class*="interactive_"]',
         '.bdf-folder-header',
         '.bsp-card:not(.bsp-animating)',
-        'section[class*="panels_"] > [class*="container_"]',
-        'section[class*="panels_"] > [class*="wrapper_"]',
         '[class*="channelTextArea_"] > [class*="scrollableContainer_"]',
         '[class*="embedWrapper_"]',
         '[class*="invite_"]',

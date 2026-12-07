@@ -160,8 +160,17 @@ nav[class*="guilds_"] [class*="pill_"] span {
   border-right: 1px solid rgba(155, 208, 255, .1) !important;
 }
 section[class*="panels_"] {
-  background: #0b111b !important;
-  border-top: 1px solid rgba(155, 208, 255, .12) !important;
+  background: transparent !important;
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+section[class*="panels_"] > [class*="container_"],
+section[class*="panels_"] > [class*="wrapper_"],
+section[class*="panels_"] [class*="avatarWrapper_"] {
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
 }
 
 /* headers & chat top bar */
