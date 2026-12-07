@@ -243,6 +243,7 @@ let blxMsgLogNote = ""; // extra info shown in the settings while it runs
                     id: r.id,
                     ch: r.ch,
                     guild: r.guild,
+                    guildName: r.guildName || "",
                     author: r.author,
                     name: r.name,
                     avatar: r.avatar,
@@ -430,6 +431,9 @@ let blxMsgLogNote = ""; // extra info shown in the settings while it runs
                 } else { why = "not in cache and not in Discord's store (message was never seen by the plugin)"; return false; }
             }
             if (!r.guild && guildId) r.guild = guildId;
+            if (r.guild && !r.guildName) {
+                try { const g = guilds && guilds.getGuild(r.guild); if (g && g.name) r.guildName = g.name; } catch { }
+            }
             const mm = me();
             r.mine = !!(mm && r.author === mm.id);
             if (r.mine && api.settings.get("ignoreSelf", false)) { why = "own message (ignored by setting)"; return false; }

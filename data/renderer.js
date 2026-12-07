@@ -1163,6 +1163,20 @@
     #blxstncord-panel .bl-cat-pill.active{background:rgba(var(--ig-accent-rgb),.14);border-color:transparent;color:var(--ig-accent)}
     #blxstncord-panel .bl-cat-count{padding:0 5px;border-radius:var(--ig-r-s);font-size:10px;background:var(--ig-input);border:1px solid var(--ig-input-border);color:var(--ig-secondary)}
     #blxstncord-panel .bl-cat-pill.active .bl-cat-count{background:rgba(var(--ig-accent-rgb),.12);border-color:transparent;color:var(--ig-accent)}
+    #blxstncord-panel .bl-srv-wrap{margin:2px 0 10px;padding:7px 9px;border-radius:var(--ig-r);border:1px solid var(--ig-child-border);background:rgba(13,13,13,.65)}
+    #blxstncord-panel .bl-srv-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+    #blxstncord-panel .bl-srv-label{font-size:10.5px;font-weight:600;color:var(--ig-subtle);display:flex;align-items:center;gap:6px}
+    #blxstncord-panel .bl-srv-select{height:24px!important;max-width:220px;padding:0 7px!important;font-size:11px!important}
+    #blxstncord-panel .bl-srv-bar{display:flex;flex-wrap:wrap;gap:4px}
+    #blxstncord-panel .bl-srv-pill{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border-radius:var(--ig-r);font:500 11px var(--ig-font);
+        color:var(--ig-feature2);background:transparent;border:1px solid transparent;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
+    #blxstncord-panel .bl-srv-pill:hover{background:rgba(24,24,24,.7);border-color:rgba(38,38,38,.7);color:var(--ig-feature)}
+    #blxstncord-panel .bl-srv-pill.active{background:rgba(var(--ig-accent-rgb),.14);border-color:rgba(var(--ig-accent-rgb),.32);color:var(--ig-accent)}
+    #blxstncord-panel .bl-srv-pill.active .bl-cat-count{background:rgba(var(--ig-accent-rgb),.12);border-color:transparent;color:var(--ig-accent)}
+    #blxstncord-panel .bl-srv-ico{width:14px;height:14px;border-radius:4px;flex:none;object-fit:cover}
+    #blxstncord-panel .bl-srv-txt{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #blxstncord-panel .bl-where.click{cursor:pointer;transition:border-color .15s,color .15s}
+    #blxstncord-panel .bl-where.click:hover{border-color:rgba(var(--ig-accent-rgb),.45);color:var(--ig-bright)}
     #blxstncord-panel .bl-list{margin-top:8px;gap:4px;border:0;background:none;border-radius:0;overflow:visible}
     #blxstncord-panel .bl-item{padding:9px 46px 9px 12px;gap:10px;border:1px solid var(--ig-child-border)!important;border-radius:var(--ig-r);
         background:#0d0d0d;box-shadow:inset 2px 0 0 var(--ig-danger);content-visibility:auto;contain-intrinsic-size:auto 44px}
@@ -1323,8 +1337,9 @@
     [data-bc-xmas="on"] #blxstncord-panel .fc-opts{background:rgba(8,12,18,.92);border-color:rgba(155,208,255,.13)}
     [data-bc-xmas="on"] #blxstncord-panel .fc-row{border-bottom-color:rgba(155,208,255,.09)}
     [data-bc-xmas="on"] #blxstncord-panel .fc-input,[data-bc-xmas="on"] #blxstncord-panel .fc-select,[data-bc-xmas="on"] #blxstncord-panel .fc-textarea{background:var(--ig-input)!important;border-color:var(--ig-input-border)!important;color:var(--ig-bright)!important}
-    [data-bc-xmas="on"] #blxstncord-panel .fc-cat:hover,[data-bc-xmas="on"] #blxstncord-panel .bl-cat-pill:hover{background:rgba(19,27,39,.75);border-color:rgba(155,208,255,.16)}
-    [data-bc-xmas="on"] #blxstncord-panel .fc-cat.on,[data-bc-xmas="on"] #blxstncord-panel .bl-cat-pill.active{background:rgba(var(--ig-accent-rgb),.16);color:var(--ig-accent)}
+    [data-bc-xmas="on"] #blxstncord-panel .fc-cat:hover,[data-bc-xmas="on"] #blxstncord-panel .bl-cat-pill:hover,[data-bc-xmas="on"] #blxstncord-panel .bl-srv-pill:hover{background:rgba(19,27,39,.75);border-color:rgba(155,208,255,.16)}
+    [data-bc-xmas="on"] #blxstncord-panel .fc-cat.on,[data-bc-xmas="on"] #blxstncord-panel .bl-cat-pill.active,[data-bc-xmas="on"] #blxstncord-panel .bl-srv-pill.active{background:rgba(var(--ig-accent-rgb),.16);color:var(--ig-accent)}
+    [data-bc-xmas="on"] #blxstncord-panel .bl-srv-wrap{background:rgba(10,15,22,.78);border-color:rgba(155,208,255,.11)}
     [data-bc-xmas="on"] #blxstncord-panel .bl-item{background:rgba(13,18,27,.9);border-color:rgba(155,208,255,.1)!important;box-shadow:inset 2px 0 0 var(--ig-danger)}
     [data-bc-xmas="on"] #blxstncord-panel .bl-item:hover{background:rgba(19,27,39,.95)}
     [data-bc-xmas="on"] #blxstncord-panel .bt-item{background:rgba(13,18,27,.9);border-color:rgba(155,208,255,.11)}
@@ -2473,19 +2488,60 @@
 
     let activeLogsCategory = "all";
     try { activeLogsCategory = localStorage.getItem("beecord_logs_cat") || "all"; } catch { }
+    let activeLogsServer = "all";
+    try { activeLogsServer = localStorage.getItem("beecord_logs_server") || "all"; } catch { }
 
     function buildLogs() {
+        const guildStore = getStore("GuildStore");
+        const resolveServerMeta = e => {
+            const gid = e.guild ? String(e.guild) : "";
+            let gObj = null;
+            if (gid && guildStore && typeof guildStore.getGuild === "function") {
+                try { gObj = guildStore.getGuild(gid); } catch { }
+            }
+            let name = typeof e.guildName === "string" ? e.guildName.trim() : "";
+            if (!name && gObj && gObj.name) name = String(gObj.name).trim();
+            if (!name && typeof e.where === "string" && e.where.includes(" · ")) {
+                name = e.where.slice(e.where.lastIndexOf(" · ") + 3).trim();
+            }
+            if (!name) name = gid ? ("Server " + gid.slice(-4)) : "Unknown server";
+            const key = gid ? ("id:" + gid) : ("name:" + name.toLowerCase());
+            const iconUrl = (gid && gObj && gObj.icon)
+                ? ("https://cdn.discordapp.com/icons/" + gid + "/" + gObj.icon + ".png?size=32")
+                : "";
+            return { key, id: gid, name, iconUrl };
+        };
+
         const allItems = [];
+        const serverMap = new Map();
         for (const src of logSources.values()) {
             let list = [];
             try { list = src.list() || []; } catch (e) { log("logs source error: " + (e && e.message || e)); }
             for (const e of list) {
                 const category = e.category || (e.guild ? "servers" : (e.kind ? "friends" : "dms"));
-                allItems.push({ e: Object.assign({}, e, { category }), src });
+                const item = { e: Object.assign({}, e, { category }), src, srvKey: "", srvName: "" };
+                if (category === "servers") {
+                    const meta = resolveServerMeta(e);
+                    item.srvKey = meta.key;
+                    item.srvName = meta.name;
+                    const t = e.deleted || e.ts || 0;
+                    let srv = serverMap.get(meta.key);
+                    if (!srv) {
+                        srv = { key: meta.key, id: meta.id, name: meta.name, iconUrl: meta.iconUrl, count: 0, latest: 0 };
+                        serverMap.set(meta.key, srv);
+                    } else if (!srv.iconUrl && meta.iconUrl) {
+                        srv.iconUrl = meta.iconUrl;
+                    }
+                    srv.count++;
+                    if (t > srv.latest) srv.latest = t;
+                }
+                allItems.push(item);
             }
         }
         allItems.sort((a, b) => (b.e.deleted || b.e.ts || 0) - (a.e.deleted || a.e.ts || 0));
-        const LIMIT = 300;
+        const serversList = [...serverMap.values()].sort((a, b) => (b.latest - a.latest) || (b.count - a.count));
+        if (activeLogsServer !== "all" && !serverMap.has(activeLogsServer)) activeLogsServer = "all";
+        if (activeLogsCategory !== "servers" && activeLogsServer !== "all") activeLogsServer = "all";
 
         let totalCount = allItems.length;
         let serversCount = allItems.filter(x => x.e.category === "servers").length;
@@ -2494,6 +2550,15 @@
 
         const sub = h("p", { class: "fc-sub" }, "");
         const updateSub = () => {
+            if (activeLogsCategory === "servers" && activeLogsServer !== "all") {
+                const srv = serverMap.get(activeLogsServer);
+                const n = srv ? srv.count : 0;
+                const sname = srv ? srv.name : "selected server";
+                sub.textContent = n
+                    ? `${n} log${n === 1 ? "" : "s"} in ${sname}`
+                    : `No logs left in ${sname}`;
+                return;
+            }
             const curCount = activeLogsCategory === "servers" ? serversCount
                 : activeLogsCategory === "dms" ? dmsCount
                 : activeLogsCategory === "friends" ? friendsCount : totalCount;
@@ -2526,9 +2591,90 @@
             { id: "friends", label: "Friend Activity", icon: ICO.friends, getCount: () => friendsCount }
         ];
 
+        // Server category selector (pills + quick dropdown)
+        const srvWrap = h("div", { class: "bl-srv-wrap" });
+        const srvBar = h("div", { class: "bl-srv-bar" });
+        const srvSelect = h("select", { class: "fc-select bl-srv-select", "aria-label": "Choose server" });
+        const srvPillEls = new Map();
+        const srvCountEls = new Map();
+        const srvOptEls = new Map();
+
+        function syncServerControls() {
+            const showBar = serversList.length > 0 && (activeLogsCategory === "servers" || activeLogsCategory === "all");
+            srvWrap.style.display = showBar ? "" : "none";
+            for (const [k, pill] of srvPillEls) {
+                pill.classList.toggle("active", activeLogsCategory === "servers" && activeLogsServer === k);
+            }
+            const allPill = srvPillEls.get("all");
+            if (allPill) allPill.classList.toggle("active", activeLogsCategory === "servers" && activeLogsServer === "all");
+            srvSelect.value = (activeLogsCategory === "servers" && serverMap.has(activeLogsServer)) ? activeLogsServer : "all";
+        }
+
+        function selectServer(srvKey) {
+            activeLogsServer = srvKey || "all";
+            try { localStorage.setItem("beecord_logs_server", activeLogsServer); } catch { }
+            if (activeLogsCategory !== "servers") {
+                activeLogsCategory = "servers";
+                try { localStorage.setItem("beecord_logs_cat", "servers"); } catch { }
+                Object.values(pillEls).forEach(p => p.classList.remove("active"));
+                if (pillEls.servers) pillEls.servers.classList.add("active");
+            }
+            syncServerControls();
+            updateClearBtnLabel();
+            updateSub();
+            render();
+        }
+
+        if (serversList.length > 0) {
+            const headRow = h("div", { class: "bl-srv-head" },
+                h("span", { class: "bl-srv-label" }, "Servers with logs (" + serversList.length + ")"),
+                srvSelect);
+            const allSrvCount = h("span", { class: "bl-cat-count" }, String(serversCount));
+            srvCountEls.set("all", allSrvCount);
+            const allSrvPill = h("button", { type: "button", class: "bl-srv-pill" },
+                h("span", { class: "bl-srv-txt" }, "All servers"),
+                allSrvCount);
+            allSrvPill.addEventListener("click", () => selectServer("all"));
+            srvPillEls.set("all", allSrvPill);
+            srvBar.append(allSrvPill);
+
+            const allOpt = h("option", { value: "all" }, "All servers (" + serversCount + ")");
+            srvOptEls.set("all", allOpt);
+            srvSelect.append(allOpt);
+
+            for (const srv of serversList) {
+                const cSpan = h("span", { class: "bl-cat-count" }, String(srv.count));
+                srvCountEls.set(srv.key, cSpan);
+                let ico = null;
+                if (srv.iconUrl) {
+                    ico = h("img", { class: "bl-srv-ico", src: srv.iconUrl, alt: "", loading: "lazy" });
+                    ico.addEventListener("error", () => ico.remove());
+                }
+                const pill = h("button", { type: "button", class: "bl-srv-pill", title: srv.name + " (" + srv.count + ")" },
+                    ico,
+                    h("span", { class: "bl-srv-txt" }, srv.name),
+                    cSpan);
+                pill.addEventListener("click", () => selectServer(srv.key));
+                srvPillEls.set(srv.key, pill);
+                srvBar.append(pill);
+
+                const opt = h("option", { value: srv.key }, srv.name + " (" + srv.count + ")");
+                srvOptEls.set(srv.key, opt);
+                srvSelect.append(opt);
+            }
+            srvSelect.addEventListener("change", () => selectServer(srvSelect.value));
+            srvWrap.append(headRow, srvBar);
+        }
+
         function updatePillCounts() {
             for (const def of catDefs) {
                 if (countEls[def.id]) countEls[def.id].textContent = String(def.getCount());
+            }
+            if (srvCountEls.get("all")) srvCountEls.get("all").textContent = String(serversCount);
+            if (srvOptEls.get("all")) srvOptEls.get("all").textContent = "All servers (" + serversCount + ")";
+            for (const srv of serversList) {
+                if (srvCountEls.get(srv.key)) srvCountEls.get(srv.key).textContent = String(srv.count);
+                if (srvOptEls.get(srv.key)) srvOptEls.get(srv.key).textContent = srv.name + " (" + srv.count + ")";
             }
         }
 
@@ -2541,11 +2687,16 @@
                 countSpan
             );
             pill.addEventListener("click", () => {
-                if (activeLogsCategory === def.id) return;
+                if (activeLogsCategory === def.id && (def.id !== "servers" || activeLogsServer === "all")) return;
                 activeLogsCategory = def.id;
+                if (def.id !== "servers") {
+                    activeLogsServer = "all";
+                    try { localStorage.setItem("beecord_logs_server", "all"); } catch { }
+                }
                 try { localStorage.setItem("beecord_logs_cat", activeLogsCategory); } catch { }
                 Object.values(pillEls).forEach(p => p.classList.remove("active"));
                 pill.classList.add("active");
+                syncServerControls();
                 updateClearBtnLabel();
                 updateSub();
                 render();
@@ -2553,11 +2704,12 @@
             pillEls[def.id] = pill;
             catsWrap.append(pill);
         });
+        syncServerControls();
 
         // Clear button with dynamic label per active category
         let armed = false, timer = null;
         function getClearBtnLabel() {
-            if (activeLogsCategory === "servers") return "Clear server logs";
+            if (activeLogsCategory === "servers") return activeLogsServer !== "all" ? "Clear all server logs" : "Clear server logs";
             if (activeLogsCategory === "dms") return "Clear DM logs";
             if (activeLogsCategory === "friends") return "Clear friend activity";
             return "Clear all logs";
@@ -2603,10 +2755,20 @@
 
             const catLabel = cat === "servers" ? "Server" : cat === "dms" ? "DM" : "Friend";
 
+            let whereBadge = null;
+            if (e.where) {
+                whereBadge = h("span", {
+                    class: "bl-where" + (cat === "servers" && item.srvKey ? " click" : ""),
+                    title: cat === "servers" && item.srvKey ? "Filter logs to " + item.srvName : ""
+                }, e.where);
+                if (cat === "servers" && item.srvKey) {
+                    whereBadge.addEventListener("click", ev => { ev.stopPropagation(); selectServer(item.srvKey); });
+                }
+            }
             const head = h("div", { class: "bl-head" },
                 h("span", { class: "bl-cat-tag" }, catLabel),
                 h("span", { class: "bl-name" }, e.name || "Unknown"),
-                e.where ? h("span", { class: "bl-where" }, e.where) : null,
+                whereBadge,
                 h("span", { class: "bl-tag", style: isFriend && e.color ? "background:" + e.color : "" }, e.tag || (isFriend ? "FRIEND" : "DELETED"))
             );
             if (e.note) head.append(h("span", { class: "bl-note" }, "(" + e.note + ")"));
@@ -2652,7 +2814,13 @@
                     try { log("cmd:log-remove:" + JSON.stringify({ category: cat, id: e.id })); } catch { }
                     row.remove();
                     totalCount = Math.max(0, totalCount - 1);
-                    if (cat === "servers") serversCount = Math.max(0, serversCount - 1);
+                    if (cat === "servers") {
+                        serversCount = Math.max(0, serversCount - 1);
+                        if (item.srvKey && serverMap.has(item.srvKey)) {
+                            const s = serverMap.get(item.srvKey);
+                            s.count = Math.max(0, s.count - 1);
+                        }
+                    }
                     else if (cat === "dms") dmsCount = Math.max(0, dmsCount - 1);
                     else if (cat === "friends") friendsCount = Math.max(0, friendsCount - 1);
                     updatePillCounts();
@@ -2679,8 +2847,9 @@
             for (const item of allItems) {
                 const e = item.e;
                 if (activeLogsCategory !== "all" && e.category !== activeLogsCategory) continue;
+                if (activeLogsCategory === "servers" && activeLogsServer !== "all" && item.srvKey !== activeLogsServer) continue;
                 if (needle) {
-                    const haystack = ((e.name || "") + " " + (e.where || "") + " " + (e.content || "") + " " + (e.note || "") + " " + (e.tag || "")).toLowerCase();
+                    const haystack = ((e.name || "") + " " + (e.where || "") + " " + (item.srvName || "") + " " + (e.content || "") + " " + (e.note || "") + " " + (e.tag || "")).toLowerCase();
                     if (!haystack.includes(needle)) continue;
                 }
                 matched.push(item);
@@ -2706,9 +2875,15 @@
 
             const none = !matched.length;
             if (none) {
+                const srv = activeLogsServer !== "all" ? serverMap.get(activeLogsServer) : null;
                 if (needle) {
                     emptyTitle.textContent = "No matching logs";
-                    emptyDesc.textContent = "No logs match \u201c" + search.value.trim() + "\u201d in this category.";
+                    emptyDesc.textContent = srv
+                        ? "No logs match \u201c" + search.value.trim() + "\u201d in " + srv.name + "."
+                        : "No logs match \u201c" + search.value.trim() + "\u201d in this category.";
+                } else if (srv) {
+                    emptyTitle.textContent = "No logs in " + srv.name;
+                    emptyDesc.textContent = "All recorded logs for this server have been removed.";
                 } else if (activeLogsCategory === "servers") {
                     emptyTitle.textContent = "No server deleted messages";
                     emptyDesc.textContent = "When a message is deleted in any server channel, it will be automatically recorded here and saved on your PC.";
@@ -2736,6 +2911,7 @@
             h("div", { class: "fc-wrap" },
                 h("div", { class: "fc-top" }, h("h1", null, "Logs"), sub),
                 catsWrap,
+                serversList.length ? srvWrap : null,
                 h("div", { class: "fc-toolbar" },
                     h("div", { class: "fc-searchwrap" }, svgIcon(ICO.search), search),
                     clearBtn,
