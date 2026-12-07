@@ -83,7 +83,7 @@ let refreshSpotify = null;
 
         // ---------- styles ----------
         api.addStyle(`
-        .bsp-card{--ac:#9dbfea;position:relative;overflow:hidden;margin:8px 8px 0;padding:18px 12px 10px;border-radius:8px;box-sizing:border-box;
+        .bsp-card{--ac:var(--bc-user-accent,var(--brand-500,#9dbfea));position:relative;overflow:hidden;margin:8px 8px 0;padding:18px 12px 10px;border-radius:8px;box-sizing:border-box;
             background:var(--background-surface-high,var(--background-secondary-alt,rgba(127,127,127,.14)));border:1px solid var(--border-subtle,rgba(255,255,255,.07));
             color:var(--text-default,var(--text-normal,#dbdee1));font-family:var(--font-primary,"gg sans","Noto Sans",sans-serif);
             user-select:none;contain:layout style;isolation:isolate;animation:bsp-in .3s cubic-bezier(.2,.7,.2,1) backwards}

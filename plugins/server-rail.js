@@ -24,9 +24,9 @@ let refreshServerRail = null;
         };
 
         const resolveAccentExpr = (mode, customHex) => {
-            if (mode === "skycord") return "var(--ig-accent,var(--brand-500,#9dbfea))";
+            if (mode === "skycord") return "var(--ig-accent,var(--bc-user-accent,var(--brand-500,#9dbfea)))";
             if (mode === "custom") return normHex(customHex);
-            return "var(--brand-500,var(--brand-experiment,var(--ig-accent,#9dbfea)))";
+            return "var(--bc-user-accent,var(--brand-500,var(--brand-experiment,var(--ig-accent,#9dbfea))))";
         };
 
         const buildCss = () => {
@@ -261,7 +261,7 @@ let refreshServerRail = null;
                     ["pill", "Soft Pill Rail"]
                 ], preset, v => { set("preset", v); draw(); })),
                 row("Accent source", select([
-                    ["theme", "Auto-match active Discord theme"],
+                    ["theme", "Auto (Accent Color & Active Theme)"],
                     ["skycord", "Match Skycord Accent Color"],
                     ["custom", "Custom color"]
                 ], accentMode, v => { set("accentMode", v); draw(); })),
