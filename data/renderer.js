@@ -979,8 +979,17 @@
     #bc-topbar-plugins-btn:hover{color:var(--interactive-hover,#f2f3f5);background:var(--background-modifier-hover,rgba(255,255,255,.08))}
     #bc-topbar-plugins-btn.on{color:var(--ig-accent,#9dbfea);background:rgba(var(--ig-accent-rgb,157,191,234),.16)}
     #bc-topbar-plugins-btn svg{width:17px;height:17px;fill:currentColor;display:block}
-    section[class*="panels_"],section[class*="panels_"]>[class*="container_"],section[class*="panels_"]>[class*="wrapper_"],section[class*="panels_"] [class*="avatarWrapper_"]{border:none!important;outline:none!important;box-shadow:none!important}
-    section[class*="panels_"]{background:transparent!important}
+    section[class*="panels_"]{background:var(--background-base-lower,var(--background-secondary,#0a0f18))!important;border:none!important;outline:none!important;box-shadow:none!important;position:relative;z-index:2}
+    section[class*="panels_"]::before,section[class*="panels_"]::after,
+    section[class*="panels_"]>[class*="container_"]::before,section[class*="panels_"]>[class*="container_"]::after{display:none!important}
+    section[class*="panels_"]>[class*="container_"],
+    section[class*="panels_"]>[class*="wrapper_"],
+    section[class*="panels_"] [class*="avatarWrapper_"]{background:transparent!important;border:none!important;outline:none!important;box-shadow:none!important}
+    section[class*="panels_"]>[class*="container_"] [class*="nameplate_"],
+    section[class*="panels_"]>[class*="container_"]>[class*="background_"]{
+        -webkit-mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.35) 38%,#000 84%);
+        mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.35) 38%,#000 84%)
+    }
     @media (prefers-reduced-motion:reduce){:root:not([data-bc-motion="on"]) #blxstncord-panel *{animation:none!important;transition:none!important}}`;
 
     function ensureStyle() {
@@ -1353,7 +1362,6 @@
     :is([data-bc-xmas="on"] [class*="tile_"],
         [data-bc-xmas="on"] [class*="privateChannels_"] [class*="interactive_"],
         [data-bc-xmas="on"] .bdf-folder-header,
-        [data-bc-xmas="on"] .bsp-card:not(.bsp-float):not(.bsp-animating),
         [data-bc-xmas="on"] [class*="channelTextArea_"] > [class*="scrollableContainer_"],
         [data-bc-xmas="on"] [class*="embedWrapper_"],
         [data-bc-xmas="on"] [class*="invite_"],
@@ -1364,7 +1372,6 @@
         [data-bc-xmas="on"] #blxstncord-panel .st-card):not(.bdf-drop-combine){position:relative}
     :is([data-bc-xmas="on"] [class*="tile_"],
         [data-bc-xmas="on"] .bdf-folder-header,
-        [data-bc-xmas="on"] .bsp-card:not(.bsp-animating),
         [data-bc-xmas="on"] [class*="channelTextArea_"] > [class*="scrollableContainer_"],
         [data-bc-xmas="on"] [class*="embedWrapper_"],
         [data-bc-xmas="on"] [class*="invite_"],
@@ -1397,7 +1404,6 @@
     :is([data-bc-xmas="on"] [class*="tile_"],
         [data-bc-xmas="on"] [class*="privateChannels_"] [class*="interactive_"],
         [data-bc-xmas="on"] .bdf-folder-header,
-        [data-bc-xmas="on"] .bsp-card:not(.bsp-animating),
         [data-bc-xmas="on"] [class*="channelTextArea_"] > [class*="scrollableContainer_"],
         [data-bc-xmas="on"] [class*="embedWrapper_"],
         [data-bc-xmas="on"] [class*="invite_"],
@@ -1873,7 +1879,6 @@
         '[class*="tile_"]',
         '[class*="privateChannels_"] [class*="interactive_"]',
         '.bdf-folder-header',
-        '.bsp-card:not(.bsp-animating)',
         '[class*="channelTextArea_"] > [class*="scrollableContainer_"]',
         '[class*="embedWrapper_"]',
         '[class*="invite_"]',

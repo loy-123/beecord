@@ -83,18 +83,20 @@ let refreshSpotify = null;
 
         // ---------- styles ----------
         api.addStyle(`
-        .bsp-card{--ac:var(--bc-user-accent,var(--brand-500,#9dbfea));position:relative;overflow:hidden;margin:8px 8px 0;padding:18px 12px 10px;border-radius:8px;box-sizing:border-box;
-            background:var(--background-surface-high,var(--background-secondary-alt,rgba(127,127,127,.14)));border:1px solid var(--border-subtle,rgba(255,255,255,.07));
+        .bsp-card{--ac:var(--bc-user-accent,var(--brand-500,#9dbfea));position:relative;overflow:hidden;margin:6px 8px 4px;padding:17px 11px 9px;border-radius:10px;box-sizing:border-box;
+            background:var(--background-surface-high,var(--background-secondary-alt,rgba(16,20,28,.92)));
+            border:1px solid color-mix(in srgb,var(--ac) 16%,var(--border-subtle,rgba(255,255,255,.07)));
+            box-shadow:inset 0 1px 0 rgba(255,255,255,.035),0 6px 18px rgba(0,0,0,.24);
             color:var(--text-default,var(--text-normal,#dbdee1));font-family:var(--font-primary,"gg sans","Noto Sans",sans-serif);
             user-select:none;contain:layout style;isolation:isolate;animation:bsp-in .3s cubic-bezier(.2,.7,.2,1) backwards}
-        .bsp-card.bsp-collapsed{padding:16px 10px 7px;margin-top:4px;cursor:pointer}
+        .bsp-card.bsp-collapsed{padding:15px 10px 7px;margin:4px 8px 2px;border-radius:9px;cursor:pointer}
         .bsp-roll-btn{position:absolute;top:3px;left:50%;transform:translateX(-50%);width:42px;height:12px;border-radius:6px;
-            display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.5);
-            background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.1);transition:background .14s,color .14s,border-color .14s;z-index:20;cursor:pointer}
+            display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.45);
+            background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);transition:background .14s,color .14s,border-color .14s;z-index:20;cursor:pointer}
         .bsp-roll-btn:hover{background:rgba(255,255,255,.2);color:#fff;border-color:rgba(255,255,255,.25)}
         .bsp-roll-svg{width:12px;height:12px;fill:currentColor;will-change:transform;transition:transform .18s cubic-bezier(.3,1.5,.5,1)}
-        .bsp-anim-stage{position:fixed;overflow:hidden;border-radius:8px;pointer-events:none;z-index:9999;contain:strict}
-        .bsp-anim-wrap{position:absolute;inset:0;border-radius:8px;overflow:hidden;will-change:transform,opacity;transform:translateZ(0);backface-visibility:hidden}
+        .bsp-anim-stage{position:fixed;overflow:hidden;border-radius:10px;pointer-events:none;z-index:9999;contain:strict}
+        .bsp-anim-wrap{position:absolute;inset:0;border-radius:10px;overflow:hidden;will-change:transform,opacity;transform:translateZ(0);backface-visibility:hidden}
         .bsp-anim-wrap>.bsp-card{position:relative!important;inset:auto!important;margin:0!important;width:100%!important;height:100%!important;animation:none!important;contain:none}
         .bsp-anim-wrap .bsp-wave i,.bsp-anim-wrap .bsp-btn.main::before,.bsp-anim-wrap .bsp-art{animation:none!important}
         .bsp-card.bsp-collapsed .bsp-roll-svg{transform:rotate(180deg)}
@@ -122,9 +124,11 @@ let refreshSpotify = null;
         :where(.bsp-card) button{all:unset;box-sizing:border-box;cursor:pointer}
         .bsp-card .bsp-btn:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 
-        /* Fixed height blurred backdrop prevents GPU blur re-rasterization while card resizes */
-        .bsp-bg{position:absolute;top:-24px;left:-24px;right:-24px;height:240px;background-size:cover;background-position:center;filter:blur(16px) saturate(1.35);
-            opacity:.38;pointer-events:none;transition:opacity .4s;transform:translateZ(0);backface-visibility:hidden;contain:strict}
+        /* Fixed height blurred backdrop fades cleanly so card stays dark & sleek without muddy edges */
+        .bsp-bg{position:absolute;top:-24px;left:-24px;right:-24px;height:240px;background-size:cover;background-position:center;filter:blur(22px) saturate(1.12);
+            opacity:.19;pointer-events:none;transition:opacity .4s;transform:translateZ(0);backface-visibility:hidden;contain:strict;
+            -webkit-mask-image:radial-gradient(115% 105% at 18% 22%,#000 10%,transparent 82%);
+            mask-image:radial-gradient(115% 105% at 18% 22%,#000 10%,transparent 82%)}
         .bsp-card.noart .bsp-bg{opacity:0}
 
         .bsp-row{position:relative;display:flex;align-items:center;gap:10px}

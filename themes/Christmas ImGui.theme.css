@@ -160,7 +160,7 @@ nav[class*="guilds_"] [class*="pill_"] span {
   border-right: 1px solid rgba(155, 208, 255, .1) !important;
 }
 section[class*="panels_"] {
-  background: transparent !important;
+  background: #0a0f18 !important;
   border: none !important;
   outline: none !important;
   box-shadow: none !important;
@@ -168,6 +168,7 @@ section[class*="panels_"] {
 section[class*="panels_"] > [class*="container_"],
 section[class*="panels_"] > [class*="wrapper_"],
 section[class*="panels_"] [class*="avatarWrapper_"] {
+  background: transparent !important;
   border: none !important;
   outline: none !important;
   box-shadow: none !important;
@@ -237,8 +238,8 @@ main[class*="chatContent_"],
   color: #16090b !important;
 }
 .bsp-card {
-  background: #0c121c !important;
-  border: 1px solid rgba(155, 208, 255, .16) !important;
+  background: #0c121a !important;
+  border: 1px solid color-mix(in srgb, var(--bc-user-accent, var(--brand-500, #9bd0ff)) 16%, rgba(255, 255, 255, .06)) !important;
 }
 
 
