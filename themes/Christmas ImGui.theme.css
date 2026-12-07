@@ -239,8 +239,9 @@ main[class*="chatContent_"],
   color: #16090b !important;
 }
 .bsp-card {
-  background: #0c121a !important;
-  border: 1px solid color-mix(in srgb, var(--bc-user-accent, var(--brand-500, #9bd0ff)) 16%, rgba(255, 255, 255, .06)) !important;
+  background: rgba(16, 23, 34, .58) !important;
+  border: none !important;
+  box-shadow: none !important;
 }
 
 

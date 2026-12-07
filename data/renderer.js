@@ -979,17 +979,23 @@
     #bc-topbar-plugins-btn:hover{color:var(--interactive-hover,#f2f3f5);background:var(--background-modifier-hover,rgba(255,255,255,.08))}
     #bc-topbar-plugins-btn.on{color:var(--ig-accent,#9dbfea);background:rgba(var(--ig-accent-rgb,157,191,234),.16)}
     #bc-topbar-plugins-btn svg{width:17px;height:17px;fill:currentColor;display:block}
-    section[class*="panels_"]{background:var(--background-secondary,var(--background-base-lower,#0a0f18))!important;border:none!important;border-radius:0!important;outline:none!important;box-shadow:none!important}
+    section[class*="panels_"]{background:var(--background-secondary,var(--background-base-lower,#0a0f18))!important;border:none!important;border-radius:10px!important;outline:none!important;box-shadow:0 -10px 24px rgba(0,0,0,.32)!important}
     section[class*="panels_"]::before,section[class*="panels_"]::after,
     section[class*="panels_"]>*:not(.bsp-card)::before,section[class*="panels_"]>*:not(.bsp-card)::after{display:none!important}
     section[class*="panels_"]>:not(.bsp-card),
     section[class*="panels_"]>:not(.bsp-card) [class*="container_"],
-    section[class*="panels_"] [class*="avatarWrapper_"]{background:transparent!important;border:none!important;outline:none!important;box-shadow:none!important}
-    section[class*="panels_"] [class*="nameplate_"],
-    section[class*="panels_"]>[class*="container_"]>[class*="background_"]{
-        -webkit-mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.35) 38%,#000 80%),linear-gradient(180deg,transparent 0%,#000 32%);
+    section[class*="panels_"] [class*="avatarWrapper_"],
+    section[class*="panels_"] [class*="micButtonParent_"],
+    section[class*="panels_"]>:not(.bsp-card) [class*="buttons_"]>div{background:transparent!important;border:none!important;outline:none!important;box-shadow:none!important}
+    section[class*="panels_"] [class*="actionButtons_"] button{border:none!important;outline:none!important;box-shadow:none!important;background:rgba(255,255,255,.045)!important;transition:background .15s ease!important}
+    section[class*="panels_"] [class*="actionButtons_"] button:hover{background:rgba(255,255,255,.1)!important}
+    section[class*="panels_"] [class*="nameplate"],
+    section[class*="panels_"]>:not(.bsp-card):last-child>[class*="background"],
+    section[class*="panels_"]>:not(.bsp-card):last-child>div[style*="background"]{
+        opacity:.44!important;
+        -webkit-mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.3) 44%,#000 88%),linear-gradient(180deg,transparent 0%,#000 38%);
         -webkit-mask-composite:source-in;
-        mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.35) 38%,#000 80%),linear-gradient(180deg,transparent 0%,#000 32%);
+        mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.3) 44%,#000 88%),linear-gradient(180deg,transparent 0%,#000 38%);
         mask-composite:intersect
     }
     @media (prefers-reduced-motion:reduce){:root:not([data-bc-motion="on"]) #blxstncord-panel *{animation:none!important;transition:none!important}}`;
