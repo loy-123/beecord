@@ -52,7 +52,7 @@ let refreshServerRail = null;
             const borderColor = isImgui
                 ? `color-mix(in srgb,${ac} 34%,var(--border-normal,var(--border-subtle,rgba(255,255,255,.14))))`
                 : `color-mix(in srgb,${ac} 22%,var(--border-subtle,rgba(255,255,255,.1)))`;
-            const railBg = "var(--background-base-lower,var(--background-tertiary,var(--background-secondary,#090e16)))";
+            const railBg = "var(--background-secondary,var(--background-base-lower,var(--background-tertiary,#0a0f18)))";
             const cardBg = "var(--background-surface-high,var(--background-secondary-alt,var(--background-secondary,#111622)))";
 
             return `
@@ -65,8 +65,8 @@ let refreshServerRail = null;
                 --bsr-hr:${hoverRadius}px;
                 --bsr-ar:${activeRadius}px;
                 background:${railBg}!important;
-                border-right:1px solid var(--border-subtle,rgba(255,255,255,.08))!important;
-                box-shadow:inset -1px 0 0 rgba(255,255,255,.025)
+                border-right:none!important;
+                box-shadow:none!important
             }
             ${insetRail ? `
             nav[class*="guilds_"] [class*="scroller_"]{
@@ -80,7 +80,7 @@ let refreshServerRail = null;
 
             /* Subtle top gradient shimmer along rail matching active theme */
             nav[class*="guilds_"] [class*="tree_"]{
-                background:radial-gradient(120% 220px at 50% 0%,color-mix(in srgb,var(--bsr-ac) ${isFrost ? "7%" : "13%"},transparent),transparent 72%)
+                background:radial-gradient(110% 180px at 50% 0%,color-mix(in srgb,var(--bsr-ac) ${isFrost ? "4%" : "7%"},transparent),transparent 70%)
             }
 
             /* Server icons & action circles (keep Home cloud box completely clean & never touch pill wrappers) */

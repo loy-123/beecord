@@ -979,16 +979,18 @@
     #bc-topbar-plugins-btn:hover{color:var(--interactive-hover,#f2f3f5);background:var(--background-modifier-hover,rgba(255,255,255,.08))}
     #bc-topbar-plugins-btn.on{color:var(--ig-accent,#9dbfea);background:rgba(var(--ig-accent-rgb,157,191,234),.16)}
     #bc-topbar-plugins-btn svg{width:17px;height:17px;fill:currentColor;display:block}
-    section[class*="panels_"]{background:var(--background-base-lower,var(--background-secondary,#0a0f18))!important;border:none!important;outline:none!important;box-shadow:none!important;position:relative;z-index:2}
+    section[class*="panels_"]{background:var(--background-secondary,var(--background-base-lower,#0a0f18))!important;border:none!important;border-radius:0!important;outline:none!important;box-shadow:none!important}
     section[class*="panels_"]::before,section[class*="panels_"]::after,
-    section[class*="panels_"]>[class*="container_"]::before,section[class*="panels_"]>[class*="container_"]::after{display:none!important}
-    section[class*="panels_"]>[class*="container_"],
-    section[class*="panels_"]>[class*="wrapper_"],
+    section[class*="panels_"]>*:not(.bsp-card)::before,section[class*="panels_"]>*:not(.bsp-card)::after{display:none!important}
+    section[class*="panels_"]>:not(.bsp-card),
+    section[class*="panels_"]>:not(.bsp-card) [class*="container_"],
     section[class*="panels_"] [class*="avatarWrapper_"]{background:transparent!important;border:none!important;outline:none!important;box-shadow:none!important}
-    section[class*="panels_"]>[class*="container_"] [class*="nameplate_"],
+    section[class*="panels_"] [class*="nameplate_"],
     section[class*="panels_"]>[class*="container_"]>[class*="background_"]{
-        -webkit-mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.35) 38%,#000 84%);
-        mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.35) 38%,#000 84%)
+        -webkit-mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.35) 38%,#000 80%),linear-gradient(180deg,transparent 0%,#000 32%);
+        -webkit-mask-composite:source-in;
+        mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.35) 38%,#000 80%),linear-gradient(180deg,transparent 0%,#000 32%);
+        mask-composite:intersect
     }
     @media (prefers-reduced-motion:reduce){:root:not([data-bc-motion="on"]) #blxstncord-panel *{animation:none!important;transition:none!important}}`;
 
