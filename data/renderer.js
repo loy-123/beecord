@@ -1347,10 +1347,9 @@
     [data-list-item-id="guildsnav___home"],[data-list-item-id="guildsnav___home"]:hover,[data-list-item-id="guildsnav___home"] [class*="childWrapper"],[data-list-item-id="guildsnav___home"]:hover [class*="childWrapper"],[data-list-item-id="guildsnav___home"] [class*="wrapper"],[class*="listItem_"]:has([data-list-item-id="guildsnav___home"]) [class*="childWrapper"]{background:transparent!important;background-color:transparent!important;box-shadow:none!important}
     #bc-home-santa-hat{position:absolute;top:2px;left:50%;margin-left:-3px;width:18px;height:15px;pointer-events:none;z-index:4;transform:rotate(15deg);filter:drop-shadow(0 1px 2px rgba(0,0,0,.45))}
     [data-bc-xmas="off"] #bc-global-lights,[data-bc-xmas="off"] #bc-global-snow,[data-bc-xmas="off"] #bc-hover-snow,[data-bc-xmas="off"] #bc-home-santa-hat{display:none!important}
-    @keyframes bc-snow-gather{from{opacity:0;transform:scaleY(.12)}to{opacity:1;transform:scaleY(1)}}
+    @keyframes bc-snow-gather{from{opacity:0;transform:scaleY(.15)}to{opacity:1;transform:scaleY(1)}}
     :is([data-bc-xmas="on"] [class*="tile_"],
         [data-bc-xmas="on"] [class*="privateChannels_"] [class*="interactive_"],
-        [data-bc-xmas="on"] [class*="containerDefault_"] [class*="link_"],
         [data-bc-xmas="on"] .bdf-folder-header,
         [data-bc-xmas="on"] .bsp-card:not(.bsp-float):not(.bsp-animating),
         [data-bc-xmas="on"] section[class*="panels_"] > [class*="container_"],
@@ -1359,14 +1358,11 @@
         [data-bc-xmas="on"] [class*="embedWrapper_"],
         [data-bc-xmas="on"] [class*="invite_"],
         [data-bc-xmas="on"] .bc-poll-card,
-        [data-bc-xmas="on"] [class*="peopleListItem_"],
         [data-bc-xmas="on"] [class*="searchBarComponent_"],
         [data-bc-xmas="on"] #blxstncord-panel .fc-item,
         [data-bc-xmas="on"] #blxstncord-panel .bt-item,
         [data-bc-xmas="on"] #blxstncord-panel .st-card):not(.bdf-drop-combine){position:relative}
     :is([data-bc-xmas="on"] [class*="tile_"],
-        [data-bc-xmas="on"] [class*="privateChannels_"] [class*="interactive_"],
-        [data-bc-xmas="on"] [class*="containerDefault_"] [class*="link_"],
         [data-bc-xmas="on"] .bdf-folder-header,
         [data-bc-xmas="on"] .bsp-card:not(.bsp-animating),
         [data-bc-xmas="on"] section[class*="panels_"] > [class*="container_"],
@@ -1375,29 +1371,33 @@
         [data-bc-xmas="on"] [class*="embedWrapper_"],
         [data-bc-xmas="on"] [class*="invite_"],
         [data-bc-xmas="on"] .bc-poll-card,
-        [data-bc-xmas="on"] [class*="peopleListItem_"],
         [data-bc-xmas="on"] [class*="searchBarComponent_"],
         [data-bc-xmas="on"] [class*="userPopoutOuter_"],
         [data-bc-xmas="on"] [class*="userProfileModalOuter_"],
         [data-bc-xmas="on"] [class*="accountProfilePopoutWrapper_"],
-        [data-bc-xmas="on"] [class*="popout_"],
-        [data-bc-xmas="on"] [class*="menu_"],
         [data-bc-xmas="on"] #blxstncord-panel .fc-item,
         [data-bc-xmas="on"] #blxstncord-panel .bt-item,
         [data-bc-xmas="on"] #blxstncord-panel .st-card):not(.bdf-drop-combine):not(.bc-snow-shed)::after{
-        content:"";position:absolute;top:0;left:4px;right:4px;height:4px;pointer-events:none;z-index:6;
-        border-radius:4px 4px 2px 2px;transform-origin:top center;
+        content:"";position:absolute;top:0;left:8px;right:8px;height:3px;pointer-events:none;z-index:6;
+        border-radius:3px 3px 2px 2px;transform-origin:top center;
         background-image:
-            radial-gradient(18px 3.6px at 16px 0px,rgba(246,251,255,.88) 42%,rgba(205,232,255,.18) 76%,transparent 100%),
-            radial-gradient(24px 4px at 48px 0px,rgba(250,253,255,.92) 46%,rgba(205,232,255,.22) 78%,transparent 100%),
-            radial-gradient(15px 3.2px at 78px 0px,rgba(240,248,255,.84) 40%,rgba(205,232,255,.16) 74%,transparent 100%),
-            linear-gradient(to bottom,rgba(236,247,255,.4),rgba(205,232,255,.1) 55%,transparent 100%);
-        background-size:96px 4px,96px 4px,96px 4px,100% 4px;background-repeat:repeat-x;
-        animation:bc-snow-gather 3.8s ease-out both
+            radial-gradient(28px 2.8px at 26px 0px,rgba(232,244,255,.44) 30%,rgba(195,226,255,.12) 72%,transparent 100%),
+            radial-gradient(38px 2.6px at 105px 0px,rgba(238,247,255,.38) 28%,rgba(195,226,255,.1) 70%,transparent 100%),
+            linear-gradient(to bottom,rgba(225,241,255,.22),rgba(195,226,255,.04) 65%,transparent 100%);
+        background-size:137px 3px,193px 3px,100% 3px;background-repeat:repeat-x;
+        animation:bc-snow-gather 4.4s ease-out both
+    }
+    [data-bc-xmas="on"] [class*="privateChannels_"] [class*="interactive_"]:not(.bc-snow-shed)::after{
+        content:"";position:absolute;top:0;left:10px;right:10px;height:2px;pointer-events:none;z-index:6;
+        border-radius:2px;transform-origin:top center;
+        background-image:
+            radial-gradient(32px 2px at 42px 0px,rgba(228,242,255,.22) 25%,transparent 100%),
+            linear-gradient(to bottom,rgba(220,238,255,.11),transparent 100%);
+        background-size:173px 2px,100% 2px;background-repeat:repeat-x;
+        animation:bc-snow-gather 4.4s ease-out both
     }
     :is([data-bc-xmas="on"] [class*="tile_"],
         [data-bc-xmas="on"] [class*="privateChannels_"] [class*="interactive_"],
-        [data-bc-xmas="on"] [class*="containerDefault_"] [class*="link_"],
         [data-bc-xmas="on"] .bdf-folder-header,
         [data-bc-xmas="on"] .bsp-card:not(.bsp-animating),
         [data-bc-xmas="on"] section[class*="panels_"] > [class*="container_"],
@@ -1406,20 +1406,17 @@
         [data-bc-xmas="on"] [class*="embedWrapper_"],
         [data-bc-xmas="on"] [class*="invite_"],
         [data-bc-xmas="on"] .bc-poll-card,
-        [data-bc-xmas="on"] [class*="peopleListItem_"],
         [data-bc-xmas="on"] [class*="searchBarComponent_"],
         [data-bc-xmas="on"] [class*="userPopoutOuter_"],
         [data-bc-xmas="on"] [class*="userProfileModalOuter_"],
         [data-bc-xmas="on"] [class*="accountProfilePopoutWrapper_"],
-        [data-bc-xmas="on"] [class*="popout_"],
-        [data-bc-xmas="on"] [class*="menu_"],
         [data-bc-xmas="on"] #blxstncord-panel .fc-item,
         [data-bc-xmas="on"] #blxstncord-panel .bt-item,
         [data-bc-xmas="on"] #blxstncord-panel .st-card):not(.bdf-drop-combine).bc-snow-shed::after{
-        content:"";position:absolute;top:0;left:4px;right:4px;height:4px;pointer-events:none;z-index:6;
-        border-radius:4px 4px 2px 2px;opacity:0;transform:translateY(5px) scaleY(.3);
-        background-image:linear-gradient(to bottom,rgba(236,247,255,.35),transparent);
-        transition:opacity .22s ease-out,transform .22s ease-out
+        content:"";position:absolute;top:0;left:8px;right:8px;height:3px;pointer-events:none;z-index:6;
+        opacity:0;transform:translateY(4px) scaleY(.35);
+        background-image:linear-gradient(to bottom,rgba(225,241,255,.18),transparent);
+        transition:opacity .26s ease-out,transform .26s ease-out
     }
     .bsp-anim-wrap .bsp-card::after{display:none!important}
     #blxstncord-panel .ig-xmas-wire,#bc-global-lights .ig-xmas-wire{position:absolute;top:0;left:0;width:100%;height:18px;display:block}
@@ -1879,7 +1876,6 @@
     const HOVER_SNOW_SEL = [
         '[class*="tile_"]',
         '[class*="privateChannels_"] [class*="interactive_"]',
-        '[class*="containerDefault_"] [class*="link_"]',
         '.bdf-folder-header',
         '.bsp-card:not(.bsp-animating)',
         'section[class*="panels_"] > [class*="container_"]',
@@ -1888,13 +1884,10 @@
         '[class*="embedWrapper_"]',
         '[class*="invite_"]',
         '.bc-poll-card',
-        '[class*="peopleListItem_"]',
         '[class*="searchBarComponent_"]',
         '[class*="userPopoutOuter_"]',
         '[class*="userProfileModalOuter_"]',
         '[class*="accountProfilePopoutWrapper_"]',
-        '[class*="popout_"]',
-        '[class*="menu_"]',
         '#blxstncord-panel .fc-item',
         '#blxstncord-panel .bt-item',
         '#blxstncord-panel .st-card'
@@ -1942,13 +1935,13 @@
             const f = hoverFlakes[i];
             f.age += dt;
             if (f.age >= f.life) { hoverFlakes.splice(i, 1); continue; }
-            f.vy += 88 * dt;
-            f.x += (f.vx + Math.sin(f.age * f.sway + f.ph) * 14) * dt;
+            f.vy += 56 * dt;
+            f.x += (f.vx + Math.sin(f.age * f.sway + f.ph) * 10) * dt;
             f.y += f.vy * dt;
             const k = 1 - f.age / f.life;
-            const a = f.alpha * Math.pow(k, 1.35);
+            const a = f.alpha * Math.pow(k, 1.45);
             if (a <= 0.01) continue;
-            ctx.fillStyle = "rgba(236,246,255," + a.toFixed(3) + ")";
+            ctx.fillStyle = "rgba(232,244,255," + a.toFixed(3) + ")";
             ctx.beginPath();
             ctx.arc(f.x, f.y, f.r, 0, 6.283);
             ctx.fill();
@@ -1962,22 +1955,22 @@
         const r = box.getBoundingClientRect();
         if (r.width < 24 || r.height < 16 || r.bottom <= 0 || r.top >= window.innerHeight) return;
         if (!hoverSnowCw || !hoverSnowCh) syncHoverSnowCanvas();
-        const span = Math.max(12, r.width - 12);
-        const count = Math.min(34, Math.max(7, Math.round(r.width / 24)));
-        const maxFlakes = 180;
+        const span = Math.max(12, r.width - 16);
+        const count = Math.min(18, Math.max(4, Math.round(r.width / 46)));
+        const maxFlakes = 110;
         if (hoverFlakes.length > maxFlakes) hoverFlakes.splice(0, hoverFlakes.length - maxFlakes);
         for (let i = 0; i < count; i++) {
             hoverFlakes.push({
-                x: r.left + 6 + Math.random() * span,
-                y: r.top + 1 + Math.random() * 3,
-                vx: (Math.random() - 0.5) * 28,
-                vy: 24 + Math.random() * 42,
-                r: 1.05 + Math.random() * 1.25,
-                alpha: 0.55 + Math.random() * 0.35,
-                sway: 4 + Math.random() * 5,
+                x: r.left + 8 + Math.random() * span,
+                y: r.top + 1 + Math.random() * 2,
+                vx: (Math.random() - 0.5) * 18,
+                vy: 16 + Math.random() * 24,
+                r: 0.9 + Math.random() * 0.95,
+                alpha: 0.34 + Math.random() * 0.24,
+                sway: 3.5 + Math.random() * 4,
                 ph: Math.random() * 6.283,
                 age: 0,
-                life: 0.52 + Math.random() * 0.42
+                life: 0.5 + Math.random() * 0.38
             });
         }
         if (!hoverSnowRaf) {
