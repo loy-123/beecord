@@ -441,33 +441,27 @@ const bcpCheckPending = new Map();
 
         const mountFallbackBadgeRow = prof => {
             const row = h("div", { class: "bcp-badges-row" });
-            const scope = prof.querySelector('[class*="userText_"], [class*="headerTop_"], [class*="userInfo_"]') || prof;
-            const pronounsEl = scope.querySelector('[class*="pronouns_"]');
-            const tagsRow = scope.querySelector('[class*="tags_"], [class*="usernameRow_"]');
-            const afterTarget = (tagsRow && (!pronounsEl || tagsRow.contains(pronounsEl) || tagsRow.compareDocumentPosition(pronounsEl) & Node.DOCUMENT_POSITION_PRECEDING))
-                ? tagsRow
-                : (pronounsEl || tagsRow);
-            if (afterTarget && afterTarget.parentElement) {
-                afterTarget.insertAdjacentElement("afterend", row);
-                return row;
-            }
-            const userTag = scope.querySelector('[class*="userTag_"]')
-                || scope.querySelector('[class*="userTagUsername_"], [class*="userTagNoNickname_"]');
-            if (userTag && userTag.parentElement) {
-                let target = userTag;
-                while (target.nextElementSibling && target.nextElementSibling.classList && target.nextElementSibling.classList.contains("bc-rank-badge")) {
-                    target = target.nextElementSibling;
+            const start = prof.querySelector('[class*="pronouns_"], [class*="userTagUsername_"], [class*="userTagNoNickname_"], [class*="userTag_"], [class*="nickname_"]');
+            if (start) {
+                let cur = start;
+                while (cur.parentElement && cur.parentElement !== prof) {
+                    const cs = getComputedStyle(cur.parentElement);
+                    const isVertical = (cs.display.includes("flex") && cs.flexDirection === "column")
+                        || cs.display === "block"
+                        || (cs.display.includes("grid") && !cs.gridAutoFlow.includes("column"));
+                    if (isVertical) {
+                        while (cur.nextElementSibling && /pronouns|tags|userTag|bc-rank-badge/i.test(cur.nextElementSibling.className || "")) {
+                            cur = cur.nextElementSibling;
+                        }
+                        cur.insertAdjacentElement("afterend", row);
+                        return row;
+                    }
+                    cur = cur.parentElement;
                 }
-                target.insertAdjacentElement("afterend", row);
-                return row;
             }
-            if (scope !== prof) {
-                scope.append(row);
-                return row;
-            }
-            const nick = prof.querySelector('[class*="nickname_"], [class*="displayName_"]');
-            if (nick && nick.parentElement) {
-                nick.parentElement.insertAdjacentElement("afterend", row);
+            const headerAnchor = prof.querySelector('[class*="userText_"], [class*="headerTop_"]');
+            if (headerAnchor) {
+                headerAnchor.append(row);
                 return row;
             }
             return null;
