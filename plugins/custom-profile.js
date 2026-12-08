@@ -83,13 +83,14 @@ const bcpCheckPending = new Map();
         const normBadges = list => [...new Set((Array.isArray(list) ? list : []).map(b => BADGE_ALIAS[b] || b).filter(b => BADGE_MAP.has(b)))];
 
         api.addStyle(`
-        .bcp-badges-row{display:inline-flex;flex-wrap:wrap;align-items:center;gap:5px;margin:4px 0 2px;padding:4px 8px;border-radius:10px;
-            background:var(--background-surface-high,rgba(255,255,255,.045));border:1px solid var(--border-subtle,rgba(255,255,255,.08));
-            box-shadow:0 2px 8px rgba(0,0,0,.18)}
-        .bcp-badge-item{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;flex:none;cursor:default;
+        .bcp-badges-row{display:inline-flex!important;flex-wrap:wrap;align-items:center;gap:5px;margin:4px 0 2px;padding:4px 8px;border-radius:10px;
+            width:fit-content;max-width:100%;position:relative;z-index:2;box-sizing:border-box;
+            background:var(--background-surface-high,rgba(255,255,255,.06));border:1px solid var(--border-subtle,rgba(255,255,255,.1));
+            box-shadow:0 2px 8px rgba(0,0,0,.22)}
+        .bcp-badge-item{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;min-width:20px;flex:none;cursor:default;
             transition:transform .14s ease}
         .bcp-badge-item:hover{transform:scale(1.14)}
-        .bcp-badge-item img{width:18px;height:18px;object-fit:contain;display:block;pointer-events:none}
+        .bcp-badge-item img{width:18px;height:18px;min-width:18px;object-fit:contain;display:block;pointer-events:none}
 
         .bcp-ed-card,#blxstncord-panel .bcp-ed-card{margin:10px 0;padding:14px 15px;border-radius:12px;
             background:linear-gradient(180deg,color-mix(in srgb,var(--bc-user-accent,var(--ig-accent,var(--brand-500,#9dbfea))) 7%,var(--background-surface-high,var(--ig-panel,#111622))),var(--background-surface-high,var(--ig-panel,#111622)));
@@ -401,20 +402,59 @@ const bcpCheckPending = new Map();
             return el;
         };
 
-        const PROF_SEL = '[class*="accountProfilePopout"], [class*="accountProfileCard"], [class*="userPopoutOuter"], [class*="userPopoutInner"], [class*="userProfileOuter"], [class*="userProfileModalOuter"], [class*="profilePanel"], [class*="profileCard"], [class*="profileCustomization"]';
-        const ROW_SEL = '[class*="profileBadges"], [class*="userBadges"], [class*="badgeList"], [aria-label="User Badges"], [aria-label="Badges"]';
+        const PROF_SEL = [
+            '[class*="user-profile-popout"]', '[class*="user-profile-modal"]', '[class*="user-profile-sidebar"]',
+            '[class*="accountProfilePopout"]', '[class*="accountProfileCard"]',
+            '[class*="userPopout"]', '[class*="userProfileOuter"]', '[class*="userProfileInner"]',
+            '[class*="userProfileModal"]', '[class*="userProfileDialog"]',
+            '[class*="profilePanel"]', '[class*="profileCard"]', '[class*="profileCustomization"]'
+        ].join(", ");
+        const ROW_SEL = '[class*="profileBadges"], [class*="userBadges"], [class*="badgeList"], [aria-label*="User Badges" i], [aria-label*="Badges" i], [aria-label*="Odznaki" i]';
+
+        const profileOwnerId = prof => {
+            let uid = ownerId(prof);
+            if (uid) return uid;
+            const probe = prof.querySelectorAll('[class*="userTagUsername_"], [class*="nickname_"], [class*="displayName_"], [class*="userText_"], [class*="tags_"], [class*="body_"], [class*="header_"], [class*="avatar_"]');
+            for (let i = 0; i < probe.length && i < 8; i++) {
+                uid = ownerId(probe[i]);
+                if (uid) return uid;
+            }
+            const img = prof.querySelector('img[src*="/avatars/"], img[src*="/banners/"]');
+            const m = img && /\/(?:avatars|banners)\/(\d{17,20})\//.exec(img.src || "");
+            if (m && SNOW.test(m[1])) return m[1];
+            if (prof.matches && prof.matches('[class*="accountProfilePopout"], [class*="accountProfileCard"], [class*="profileCustomization"]')) return myId();
+            return null;
+        };
+
+        const findNativeBadgeRow = prof => {
+            for (const cand of prof.querySelectorAll(ROW_SEL)) {
+                if (cand.offsetParent !== null || cand.children.length > 0) return cand;
+            }
+            const badgeImg = prof.querySelector('img[class*="profileBadge"]');
+            if (badgeImg) {
+                const r = badgeImg.closest('[class*="profileBadges"], [class*="badgeList"], [class*="container_"]') || badgeImg.parentElement?.parentElement;
+                if (r && prof.contains(r)) return r;
+            }
+            return null;
+        };
 
         const ensureProfileBadgeRow = (prof, rawBadges) => {
             const wantBadges = normBadges(rawBadges);
-            let row = prof.querySelector(ROW_SEL);
-            if (!row && wantBadges.length) {
+            let row = findNativeBadgeRow(prof);
+            if (!row) {
                 row = prof.querySelector(".bcp-badges-row");
-                if (!row) {
-                    const anchor = prof.querySelector('[class*="tags_"], [class*="userText_"], [class*="userInfo_"], [class*="headerTop_"]')
-                        || prof.querySelector('[class*="userTag_"], [class*="nickname_"]')?.parentElement;
-                    if (anchor) {
+                if (!row && wantBadges.length) {
+                    const userTagEl = prof.querySelector('[class*="userTag_"], [class*="nicknameIcons_"]');
+                    if (userTagEl && userTagEl.parentElement) {
                         row = h("div", { class: "bcp-badges-row" });
-                        anchor.append(row);
+                        userTagEl.insertAdjacentElement("afterend", row);
+                    } else {
+                        const anchor = prof.querySelector('[class*="tags_"], [class*="userText_"], [class*="userInfo_"], [class*="headerTop_"], [class*="headerInner_"], [class*="body_"]')
+                            || prof.querySelector('[class*="userTagUsername_"], [class*="nickname_"]')?.parentElement;
+                        if (anchor) {
+                            row = h("div", { class: "bcp-badges-row" });
+                            anchor.append(row);
+                        }
                     }
                 }
             }
@@ -1111,7 +1151,7 @@ const bcpCheckPending = new Map();
             const profs = [...document.querySelectorAll(PROF_SEL)];
             const innerProfs = profs.filter(p => !profs.some(o => o !== p && p.contains(o)));
             for (const prof of innerProfs) {
-                const uid = ownerId(prof);
+                const uid = profileOwnerId(prof);
                 const p = uid && profiles[uid];
                 ensureProfileBadgeRow(prof, (p && Array.isArray(p.badges)) ? p.badges : []);
 
@@ -1127,6 +1167,25 @@ const bcpCheckPending = new Map();
                 for (const n of prof.querySelectorAll('[class*="nickname_"], [class*="displayName_"]')) {
                     if (wantProfDisplay) setSafeText(n, wantProfDisplay);
                     else restoreSafeText(n);
+                }
+            }
+
+            // Fallback: also catch any visible standalone profile badge rows inside dialogs/popouts not matched by PROF_SEL
+            for (const row of document.querySelectorAll(ROW_SEL)) {
+                if (innerProfs.some(pr => pr.contains(row))) continue;
+                const uid = ownerId(row) || (() => {
+                    const box = row.closest('[role="dialog"], [class*="outer_"], [class*="layer_"]');
+                    return box ? profileOwnerId(box) : null;
+                })();
+                const p = uid && profiles[uid];
+                const wantBadges = normBadges((p && Array.isArray(p.badges)) ? p.badges : []);
+                const sig = wantBadges.join(",");
+                if (row.getAttribute("data-bcp-sig") === sig) continue;
+                row.setAttribute("data-bcp-sig", sig);
+                for (const old of row.querySelectorAll("[data-bcp-badge]")) old.remove();
+                for (const id of wantBadges) {
+                    const node = buildBadgeEl(row, id);
+                    if (node) row.append(node);
                 }
             }
 
