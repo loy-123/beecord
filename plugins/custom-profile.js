@@ -84,9 +84,9 @@ const bcpCheckPending = new Map();
         const normBadges = list => [...new Set((Array.isArray(list) ? list : []).map(b => BADGE_ALIAS[b] || b).filter(b => BADGE_MAP.has(b)))];
 
         api.addStyle(`
-        .bcp-badges-row{display:inline-flex!important;flex-wrap:wrap;align-items:center;gap:3px;margin:0 0 0 2px;padding:3px 6px;border-radius:8px;
+        .bcp-badges-row{display:inline-flex!important;flex-wrap:wrap;align-items:center;gap:4px;margin:4px 0 0;padding:3px 6px;border-radius:8px;
             width:fit-content;max-width:100%;position:relative;z-index:2;box-sizing:border-box;vertical-align:middle;
-            background:rgba(255,255,255,.075)}
+            background:rgba(255,255,255,.08)}
         .bcp-badge-item{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;min-width:18px;flex:none;cursor:default;
             transition:transform .12s ease}
         .bcp-badge-item:hover{transform:scale(1.12)}
@@ -439,6 +439,41 @@ const bcpCheckPending = new Map();
             return null;
         };
 
+        const mountFallbackBadgeRow = prof => {
+            const row = h("div", { class: "bcp-badges-row" });
+            const scope = prof.querySelector('[class*="userText_"], [class*="headerTop_"], [class*="userInfo_"]') || prof;
+            const tagsRow = scope.querySelector('[class*="tags_"], [class*="usernameRow_"]');
+            if (tagsRow) {
+                tagsRow.append(row);
+                return row;
+            }
+            const pronounsEl = scope.querySelector('[class*="pronouns_"]');
+            if (pronounsEl && pronounsEl.parentElement) {
+                pronounsEl.insertAdjacentElement("afterend", row);
+                return row;
+            }
+            const userTag = scope.querySelector('[class*="userTag_"]')
+                || scope.querySelector('[class*="userTagUsername_"], [class*="userTagNoNickname_"]');
+            if (userTag && userTag.parentElement) {
+                let target = userTag;
+                while (target.nextElementSibling && target.nextElementSibling.classList && target.nextElementSibling.classList.contains("bc-rank-badge")) {
+                    target = target.nextElementSibling;
+                }
+                target.insertAdjacentElement("afterend", row);
+                return row;
+            }
+            if (scope !== prof) {
+                scope.append(row);
+                return row;
+            }
+            const nick = prof.querySelector('[class*="nickname_"], [class*="displayName_"]');
+            if (nick && nick.parentElement) {
+                nick.parentElement.insertAdjacentElement("afterend", row);
+                return row;
+            }
+            return null;
+        };
+
         const ensureProfileBadgeRow = (prof, rawBadges) => {
             const wantBadges = normBadges(rawBadges);
             let row = findNativeBadgeRow(prof);
@@ -448,22 +483,7 @@ const bcpCheckPending = new Map();
                 for (const fb of prof.querySelectorAll(".bcp-badges-row")) fb.remove();
                 return;
             } else {
-                row = prof.querySelector(".bcp-badges-row");
-                if (!row) {
-                    // Place inline right next to username + rank tag inside tags/usernameRow (no +2 overflow)
-                    const tagsRow = prof.querySelector('[class*="tags_"], [class*="usernameRow_"]');
-                    if (tagsRow) {
-                        row = h("div", { class: "bcp-badges-row" });
-                        tagsRow.append(row);
-                    } else {
-                        const anchor = prof.querySelector('[class*="userText_"], [class*="userInfo_"], [class*="headerTop_"], [class*="headerInner_"], [class*="body_"]')
-                            || prof.querySelector('[class*="userTag_"], [class*="nickname_"]')?.parentElement;
-                        if (anchor) {
-                            row = h("div", { class: "bcp-badges-row" });
-                            anchor.append(row);
-                        }
-                    }
-                }
+                row = prof.querySelector(".bcp-badges-row") || mountFallbackBadgeRow(prof);
             }
             if (!row) return;
             const sig = wantBadges.join(",");
