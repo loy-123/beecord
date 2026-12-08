@@ -3938,7 +3938,7 @@
             } catch { return null; }
         };
         const SNOW = /^\d{17,20}$/;
-        const PROF_SEL = '[class*="accountProfilePopout"], [class*="userPopoutOuter"], [class*="userProfileOuter"], [class*="userProfileModalOuter"], [class*="profilePanel"]';
+        const PROF_SEL = '[class*="accountProfilePopout"], [class*="accountProfileCard"], [class*="userPopoutOuter"], [class*="userPopoutInner"], [class*="userProfileOuter"], [class*="userProfileModalOuter"], [class*="profilePanel"], [class*="profileCard"]';
         const fiberOf = el => { try { for (const k of Object.keys(el)) if (k.startsWith("__reactFiber$") || k.startsWith("__reactInternalInstance$")) return el[k]; } catch { } return null; };
         const profileUserId = el => {
             try {
@@ -3952,7 +3952,7 @@
                         if (typeof x === "string" && SNOW.test(x)) return x;
                     }
                 }
-                if (el.closest && el.closest('[class*="accountProfilePopout"]')) return myId();
+                if (el.closest && el.closest('[class*="accountProfilePopout"], [class*="accountProfileCard"]')) return myId();
             } catch { }
             return null;
         };
@@ -3997,7 +3997,7 @@
             const profs = [...document.querySelectorAll(PROF_SEL)];
             const innerProfs = profs.filter(p => !profs.some(o => o !== p && p.contains(o)));
             for (const prof of innerProfs) {
-                const nameEl = prof.querySelector('[class*="userText_"] [class*="nickname_"], [class*="nicknameIcons_"] [class*="nickname_"], [class*="nickname_"], [class*="userTagUsername_"]');
+                const nameEl = prof.querySelector('[class*="userText_"] [class*="nickname_"], [class*="nicknameIcons_"] [class*="nickname_"], [class*="nicknameIcons_"] > span, [class*="nicknameIcons_"] > h1, [class*="nicknameIcons_"] > h2, [class*="nickname_"], [class*="displayName_"], [class*="userTagUsername_"]');
                 if (!nameEl) continue;
                 const uid = profileUserId(nameEl) || profileUserId(prof);
                 attachBadge(nameEl, uid, r, bee, "__bcProfileUid", true);
@@ -4006,7 +4006,7 @@
         try { addDomWatcher(scan, { throttle: 400 }, "ranks"); } catch { }
         window.addEventListener("beecord-ranks", () => {
             try {
-                for (const el of document.querySelectorAll('[class*="username_"], [class*="nickname_"], [class*="userTagUsername_"]')) {
+                for (const el of document.querySelectorAll('[class*="username_"], [class*="nickname_"], [class*="displayName_"], [class*="userTagUsername_"]')) {
                     el.__bcAuthor = undefined;
                     el.__bcProfileUid = undefined;
                 }

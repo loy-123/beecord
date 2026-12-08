@@ -587,6 +587,52 @@ function beecordInteract(path, payload) {
     if (path === "/poll/vote") voteChain = voteChain.then(run, run);
     else run();
 }
+function beecordProfileSave(payload) {
+    const base = ranksServerUrl();
+    const wc = eventPollWC || ranksSyncWC;
+    const reqId = payload && payload.reqId ? String(payload.reqId) : "";
+    const emit = detail => {
+        if (wc && !wc.isDestroyed()) {
+            wc.executeJavaScript(`window.dispatchEvent(new CustomEvent("beecord-profile-save-res",{detail:${JSON.stringify(detail)}}));`).catch(() => { });
+        }
+    };
+    if (!base || typeof fetch !== "function") { emit({ reqId, ok: false, error: "Ranks server not configured" }); return; }
+    (async () => {
+        try {
+            const res = await fetch(base + "/profile/save", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+            let d = {};
+            try { d = await res.json(); } catch { }
+            if (res.ok && d && d.ok) {
+                if (d.customProfiles && wc && !wc.isDestroyed()) {
+                    await wc.executeJavaScript(`window.__beecordRanks=Object.assign({},window.__beecordRanks,{customProfiles:${JSON.stringify(d.customProfiles)}});window.dispatchEvent(new CustomEvent("beecord-ranks"));`).catch(() => { });
+                }
+                emit({ reqId, ok: true, profile: d.profile || null });
+            } else {
+                emit({ reqId, ok: false, status: res.status, error: (d && d.error) || ("HTTP " + res.status) });
+            }
+        } catch (e) { emit({ reqId, ok: false, error: (e && e.message) || "Network error" }); }
+    })();
+}
+function beecordHandleCheck(payload) {
+    const base = ranksServerUrl();
+    const wc = eventPollWC || ranksSyncWC;
+    const reqId = payload && payload.reqId ? String(payload.reqId) : "";
+    const emit = detail => {
+        if (wc && !wc.isDestroyed()) {
+            wc.executeJavaScript(`window.dispatchEvent(new CustomEvent("beecord-handle-check-res",{detail:${JSON.stringify(detail)}}));`).catch(() => { });
+        }
+    };
+    if (!base || typeof fetch !== "function") { emit({ reqId, ok: false, error: "Offline" }); return; }
+    (async () => {
+        try {
+            const qs = "handle=" + encodeURIComponent(String(payload.handle || "")) + "&userId=" + encodeURIComponent(String(payload.userId || ""));
+            const res = await fetch(base + "/handle/check?" + qs, { cache: "no-store" });
+            let d = {};
+            try { d = await res.json(); } catch { }
+            emit(Object.assign({ reqId, ok: res.ok, status: res.status }, d));
+        } catch (e) { emit({ reqId, ok: false, error: (e && e.message) || "Network error" }); }
+    })();
+}
 function startEventPoll(wc) {
     eventPollWC = wc;
     lastEventId = 0;
@@ -1014,6 +1060,14 @@ app.on("browser-window-created", (_event, win) => {
         }
         if (msg.includes("cmd:bc:join:")) {
             try { const p = JSON.parse(msg.slice(msg.indexOf("cmd:bc:join:") + 12).trim()); if (p && /^\d{15,22}$/.test(String(p.userId || ""))) beecordInteract("/giveaway/join", p); } catch { }
+            return;
+        }
+        if (msg.includes("cmd:bc:profile-save:")) {
+            try { const p = JSON.parse(msg.slice(msg.indexOf("cmd:bc:profile-save:") + 20).trim()); if (p && /^\d{15,22}$/.test(String(p.userId || ""))) beecordProfileSave(p); } catch { }
+            return;
+        }
+        if (msg.includes("cmd:bc:handle-check:")) {
+            try { const p = JSON.parse(msg.slice(msg.indexOf("cmd:bc:handle-check:") + 21).trim()); if (p) beecordHandleCheck(p); } catch { }
             return;
         }
         if (msg.includes("cmd:log-entry:")) {

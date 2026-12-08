@@ -81,6 +81,29 @@ const save = (env, reg) => env.RANKS.put("registry", JSON.stringify(reg));
 const uidTaken = (reg, uid, exceptId) =>
     Object.entries(reg.users).some(([id, u]) => id !== exceptId && String(u.uid || "").toLowerCase() === String(uid).toLowerCase());
 
+const VALID_BADGES = new Set([
+    "staff", "partner", "certified_moderator", "hypesquad_events",
+    "hypesquad_bravery", "hypesquad_brilliance", "hypesquad_balance",
+    "bug_hunter_1", "bug_hunter_2", "active_developer", "early_developer",
+    "early_supporter", "nitro", "boost_1", "boost_2", "boost_3", "boost_6",
+    "boost_9", "boost_12", "boost_15", "boost_18", "boost_24",
+    "pomelo", "quest", "orb"
+]);
+const HANDLE_RE = /^[a-zA-Z0-9_.]{2,24}$/;
+async function loadCustomProfiles(env) {
+    try { const s = await env.RANKS.get("cp:registry"); if (s) return JSON.parse(s); } catch { }
+    return {};
+}
+const saveCustomProfiles = (env, cp) => env.RANKS.put("cp:registry", JSON.stringify(cp));
+const handleOwner = (cp, handle) => {
+    const low = String(handle || "").toLowerCase();
+    if (!low) return null;
+    for (const [id, p] of Object.entries(cp)) {
+        if (p && String(p.handle || "").toLowerCase() === low) return id;
+    }
+    return null;
+};
+
 export default {
     async fetch(req, env) {
         if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
@@ -90,9 +113,20 @@ export default {
         // ---- public reads ----
         if (req.method === "GET" && url.pathname === "/ranks") {
             // also return the set of active Skycord users (self-registered via /seen, auto-expiring)
+            // plus client-sided custom profiles (unique handles + badges)
             let beecord = [];
             try { const l = await env.RANKS.list({ prefix: "p:" }); beecord = (l.keys || []).map(k => k.name.slice(2)); } catch { }
-            return json(Object.assign({}, reg, { beecord }));
+            const customProfiles = await loadCustomProfiles(env);
+            return json(Object.assign({}, reg, { beecord, customProfiles }));
+        }
+        if (req.method === "GET" && url.pathname === "/handle/check") {
+            const raw = (url.searchParams.get("handle") || "").trim();
+            const caller = (url.searchParams.get("userId") || "").trim();
+            if (!HANDLE_RE.test(raw) || raw.includes("..")) return json({ handle: raw, valid: false, available: false });
+            const cp = await loadCustomProfiles(env);
+            const owner = handleOwner(cp, raw);
+            const available = !owner || (!!caller && owner === caller);
+            return json({ handle: raw, normalized: raw.toLowerCase(), valid: true, available, owner: owner || null });
         }
         if (req.method === "GET" && url.pathname === "/uid/check") {
             const uid = (url.searchParams.get("uid") || "").trim();
@@ -205,6 +239,28 @@ export default {
             const prev = await env.RANKS.get(jk);
             if (prev === null) { g.entries = (g.entries || 0) + 1; await env.RANKS.put(jk, "1", { expirationTtl: 604800 }); await env.RANKS.put("giveaway", JSON.stringify(g)); }
             return json({ ok: true, entries: g.entries || 0 });
+        }
+
+        if (req.method === "POST" && url.pathname === "/profile/save") {
+            let b; try { b = await req.json(); } catch { return json({ error: "bad json" }, 400); }
+            const uid = String(b.userId || "").trim();
+            if (!/^\d{15,22}$/.test(uid)) return json({ error: "invalid userId" }, 400);
+            const cp = await loadCustomProfiles(env);
+            const handleRaw = typeof b.handle === "string" ? b.handle.trim().replace(/^@+/, "") : "";
+            if (handleRaw && (!HANDLE_RE.test(handleRaw) || handleRaw.includes(".."))) {
+                return json({ error: "Username must be 2-24 chars (letters, numbers, _ or ., no '..')" }, 400);
+            }
+            if (handleRaw) {
+                const owner = handleOwner(cp, handleRaw);
+                if (owner && owner !== uid) {
+                    return json({ error: "Username \"" + handleRaw + "\" is already taken" }, 409);
+                }
+            }
+            const badges = [...new Set((Array.isArray(b.badges) ? b.badges : []).map(x => String(x || "").trim()).filter(x => VALID_BADGES.has(x)))].slice(0, 25);
+            if (!handleRaw && !badges.length) delete cp[uid];
+            else cp[uid] = { handle: handleRaw || "", badges, updatedAt: Date.now() };
+            await saveCustomProfiles(env, cp);
+            return json({ ok: true, profile: cp[uid] || null, customProfiles: cp });
         }
 
         // ---- owner-only writes ----
