@@ -319,7 +319,7 @@ const bcpCheckPending = new Map();
             }
             const reqId = "ps_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7);
             const timer = setTimeout(() => {
-                if (bcpSavePending.has(reqId)) { bcpSavePending.delete(reqId); resolve({ ok: false, status: 0, error: "Server timeout (saved locally)" }); }
+                if (bcpSavePending.has(reqId)) { bcpSavePending.delete(reqId); resolve({ ok: false, status: 0, error: "Server timeout — quit Discord completely (tray) & reopen to update loader.js" }); }
             }, 6000);
             bcpSavePending.set(reqId, res => { clearTimeout(timer); resolve(res); });
             console.log("[beecord] cmd:bc:profile-save:" + JSON.stringify({ reqId, userId: uid, handle: cleanHandle, badges: cleanBadges, decoration: cleanDeco }));

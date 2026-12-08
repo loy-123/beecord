@@ -587,9 +587,9 @@ function beecordInteract(path, payload) {
     if (path === "/poll/vote") voteChain = voteChain.then(run, run);
     else run();
 }
-function beecordProfileSave(payload) {
+function beecordProfileSave(payload, targetWc) {
     const base = ranksServerUrl();
-    const wc = eventPollWC || ranksSyncWC;
+    const wc = (targetWc && !targetWc.isDestroyed()) ? targetWc : (eventPollWC || ranksSyncWC);
     const reqId = payload && payload.reqId ? String(payload.reqId) : "";
     const emit = detail => {
         if (wc && !wc.isDestroyed()) {
@@ -613,9 +613,9 @@ function beecordProfileSave(payload) {
         } catch (e) { emit({ reqId, ok: false, error: (e && e.message) || "Network error" }); }
     })();
 }
-function beecordHandleCheck(payload) {
+function beecordHandleCheck(payload, targetWc) {
     const base = ranksServerUrl();
-    const wc = eventPollWC || ranksSyncWC;
+    const wc = (targetWc && !targetWc.isDestroyed()) ? targetWc : (eventPollWC || ranksSyncWC);
     const reqId = payload && payload.reqId ? String(payload.reqId) : "";
     const emit = detail => {
         if (wc && !wc.isDestroyed()) {
@@ -1063,11 +1063,11 @@ app.on("browser-window-created", (_event, win) => {
             return;
         }
         if (msg.includes("cmd:bc:profile-save:")) {
-            try { const p = JSON.parse(msg.slice(msg.indexOf("cmd:bc:profile-save:") + 20).trim()); if (p && /^\d{15,22}$/.test(String(p.userId || ""))) beecordProfileSave(p); } catch { }
+            try { const pfx = "cmd:bc:profile-save:"; const p = JSON.parse(msg.slice(msg.indexOf(pfx) + pfx.length).trim()); if (p && /^\d{15,22}$/.test(String(p.userId || ""))) beecordProfileSave(p, win.webContents); } catch { }
             return;
         }
         if (msg.includes("cmd:bc:handle-check:")) {
-            try { const p = JSON.parse(msg.slice(msg.indexOf("cmd:bc:handle-check:") + 21).trim()); if (p) beecordHandleCheck(p); } catch { }
+            try { const pfx = "cmd:bc:handle-check:"; const p = JSON.parse(msg.slice(msg.indexOf(pfx) + pfx.length).trim()); if (p) beecordHandleCheck(p, win.webContents); } catch { }
             return;
         }
         if (msg.includes("cmd:log-entry:")) {
