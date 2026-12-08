@@ -94,7 +94,7 @@ const VALID_BADGES = new Set([
     "boost_1", "boost_2", "boost_3", "boost_6", "boost_9", "boost_12", "boost_15", "boost_18", "boost_24",
     "pomelo", "quest", "orb", "wumpus"
 ]);
-const HANDLE_RE = /^[a-zA-Z0-9_.]{2,24}$/;
+const HANDLE_RE = /^[a-zA-Z0-9_.]{1,24}$/;
 async function loadCustomProfiles(env) {
     try { const s = await env.RANKS.get("cp:registry"); if (s) return JSON.parse(s); } catch { }
     return {};
@@ -253,7 +253,7 @@ export default {
             const cp = await loadCustomProfiles(env);
             const handleRaw = typeof b.handle === "string" ? b.handle.trim().replace(/^@+/, "") : "";
             if (handleRaw && (!HANDLE_RE.test(handleRaw) || handleRaw.includes(".."))) {
-                return json({ error: "Username must be 2-24 chars (letters, numbers, _ or ., no '..')" }, 400);
+                return json({ error: "Username must be 1-24 chars (letters, numbers, _ or ., no '..')" }, 400);
             }
             if (handleRaw) {
                 const owner = handleOwner(cp, handleRaw);
@@ -262,8 +262,17 @@ export default {
                 }
             }
             const badges = [...new Set((Array.isArray(b.badges) ? b.badges : []).map(x => String(x || "").trim()).filter(x => VALID_BADGES.has(x)))].slice(0, 25);
-            if (!handleRaw && !badges.length) delete cp[uid];
-            else cp[uid] = { handle: handleRaw || "", badges, updatedAt: Date.now() };
+            let decoration = null;
+            if (b.decoration && typeof b.decoration === "object") {
+                const asset = String(b.decoration.asset || "").trim();
+                const skuId = String(b.decoration.skuId || b.decoration.sku_id || "").trim();
+                const dname = String(b.decoration.name || "").trim().slice(0, 64);
+                if (/^[a-zA-Z0-9_.-]{4,96}$/.test(asset) && (!skuId || /^\d{1,25}$/.test(skuId))) {
+                    decoration = { asset, skuId: skuId || "0", name: dname };
+                }
+            }
+            if (!handleRaw && !badges.length && !decoration) delete cp[uid];
+            else cp[uid] = { handle: handleRaw || "", badges, ...(decoration ? { decoration } : {}), updatedAt: Date.now() };
             await saveCustomProfiles(env, cp);
             return json({ ok: true, profile: cp[uid] || null, customProfiles: cp });
         }

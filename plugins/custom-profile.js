@@ -10,9 +10,9 @@ const bcpCheckPending = new Map();
 (window.Skycord || window.beecord || window.blxstncord).definePlugin({
     id: "custom-profile",
     name: "Custom Profile",
-    description: "Claim a unique client-sided Skycord username (no duplicates) & equip all 23 official Discord badges, synced for all Skycord users.",
+    description: "Claim a 1+ char unique client-sided Skycord username, unlock all Discord avatar decorations free & equip all 23 Discord badges, synced for all Skycord users.",
     author: "Skycord",
-    version: "1.2.0",
+    version: "1.3.0",
     category: "Look",
     enabledByDefault: true,
     webpack: true,
@@ -22,8 +22,11 @@ const bcpCheckPending = new Map();
         api.log("Custom Profile loaded");
 
         const SNOW = /^\d{17,20}$/;
-        const HANDLE_RE = /^[a-zA-Z0-9_.]{2,24}$/;
+        const HANDLE_RE = /^[a-zA-Z0-9_.]{1,24}$/;
         const SELF_CACHE_KEY = "skycord_custom_profile_self";
+        const DECO_CACHE_KEY = "skycord_discord_decorations_v1";
+        const decoUrl = (asset, animate = true) =>
+            `https://cdn.discordapp.com/avatar-decoration-presets/${encodeURIComponent(asset)}.png?size=96&passthrough=${animate ? "true" : "false"}`;
 
         const png = b64 => "data:image/png;base64," + b64;
 
@@ -149,6 +152,39 @@ const bcpCheckPending = new Map();
         .bcp-ed-status{font-size:11.5px;min-height:16px;margin-top:4px;color:var(--text-muted,#949ba4)}
         .bcp-ed-status.ok{color:var(--status-positive,#67d691)}
         .bcp-ed-status.bad{color:var(--status-danger,#f0757c)}
+
+        .bcp-ed-pv-av-wrap{position:relative;width:40px;height:40px;flex:none;display:flex;align-items:center;justify-content:center}
+        .bcp-ed-pv-av{width:32px;height:32px;border-radius:50%;object-fit:cover;display:block;background:rgba(255,255,255,.08)}
+        .bcp-ed-pv-deco{position:absolute;inset:0;width:40px;height:40px;object-fit:contain;pointer-events:none;z-index:2}
+        .bcp-ed-tabs{display:flex;gap:6px;margin:8px 0}
+        .bcp-ed-card button.bcp-ed-tab,#blxstncord-panel .bcp-ed-card button.bcp-ed-tab{
+            flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:30px;padding:0 10px;border-radius:8px;cursor:pointer;
+            font:700 11.5px var(--font-primary,sans-serif);color:var(--text-muted,#a6b0c3);
+            background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);transition:all .14s ease}
+        .bcp-ed-card button.bcp-ed-tab.on,#blxstncord-panel .bcp-ed-card button.bcp-ed-tab.on{
+            color:#fff;background:color-mix(in srgb,var(--bc-user-accent,var(--ig-accent,var(--brand-500,#5865f2))) 24%,rgba(255,255,255,.06));
+            border-color:var(--bc-user-accent,var(--ig-accent,var(--brand-500,#5865f2)))}
+        .bcp-deco-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:6px 0}
+        .bcp-deco-cats{display:flex;gap:5px;flex-wrap:nowrap;overflow-x:auto;padding:2px 0 6px;scrollbar-width:thin}
+        .bcp-ed-card button.bcp-deco-cat,#blxstncord-panel .bcp-ed-card button.bcp-deco-cat{
+            flex:none;height:24px;padding:0 9px;border-radius:99px;cursor:pointer;font:600 11px var(--font-primary,sans-serif);
+            color:var(--text-muted,#a6b0c3);background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);white-space:nowrap}
+        .bcp-ed-card button.bcp-deco-cat.on,#blxstncord-panel .bcp-ed-card button.bcp-deco-cat.on{
+            color:#fff;background:var(--bc-user-accent,var(--ig-accent,var(--brand-500,#5865f2)));border-color:transparent}
+        .bcp-deco-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:7px;max-height:256px;overflow-y:auto;padding:3px 2px}
+        .bcp-ed-card button.bcp-deco-tile,#blxstncord-panel .bcp-ed-card button.bcp-deco-tile{
+            position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:56px;border-radius:10px;cursor:pointer;
+            background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);box-sizing:border-box;
+            transition:transform .13s ease,border-color .13s ease,background .13s ease,box-shadow .13s ease}
+        .bcp-ed-card button.bcp-deco-tile:hover,#blxstncord-panel .bcp-ed-card button.bcp-deco-tile:hover{
+            transform:translateY(-2px);background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.28)}
+        .bcp-ed-card button.bcp-deco-tile.on,#blxstncord-panel .bcp-ed-card button.bcp-deco-tile.on{
+            background:color-mix(in srgb,var(--bc-user-accent,var(--ig-accent,var(--brand-500,#9dbfea))) 22%,rgba(255,255,255,.05));
+            border-color:var(--bc-user-accent,var(--ig-accent,var(--brand-500,#9dbfea)));
+            box-shadow:0 0 12px color-mix(in srgb,var(--bc-user-accent,var(--ig-accent,var(--brand-500,#9dbfea))) 30%,transparent)}
+        .bcp-deco-tile-av{width:32px;height:32px;border-radius:50%;object-fit:cover;opacity:.82;pointer-events:none}
+        .bcp-deco-tile-fg{position:absolute;width:44px;height:44px;object-fit:contain;pointer-events:none}
+        .bcp-deco-empty{padding:18px 10px;text-align:center;font-size:12px;color:var(--text-muted,#949ba4);background:rgba(0,0,0,.18);border-radius:9px}
         `);
 
         // ---------- user identity & profile lookup ----------
@@ -215,13 +251,21 @@ const bcpCheckPending = new Map();
             try {
                 const raw = localStorage.getItem(SELF_CACHE_KEY);
                 const d = raw ? JSON.parse(raw) : null;
+                const deco = d && d.decoration && d.decoration.asset
+                    ? { asset: String(d.decoration.asset), skuId: String(d.decoration.skuId || "0"), name: String(d.decoration.name || "") }
+                    : null;
                 return d && typeof d === "object"
-                    ? { handle: String(d.handle || ""), badges: normBadges(d.badges) }
-                    : { handle: "", badges: [] };
-            } catch { return { handle: "", badges: [] }; }
+                    ? { handle: String(d.handle || ""), badges: normBadges(d.badges), decoration: deco }
+                    : { handle: "", badges: [], decoration: null };
+            } catch { return { handle: "", badges: [], decoration: null }; }
         };
         const writeLocalSelf = prof => {
-            try { localStorage.setItem(SELF_CACHE_KEY, JSON.stringify({ handle: prof.handle || "", badges: normBadges(prof.badges) })); } catch { }
+            try {
+                const deco = prof.decoration && prof.decoration.asset
+                    ? { asset: String(prof.decoration.asset), skuId: String(prof.decoration.skuId || "0"), name: String(prof.decoration.name || "") }
+                    : null;
+                localStorage.setItem(SELF_CACHE_KEY, JSON.stringify({ handle: prof.handle || "", badges: normBadges(prof.badges), decoration: deco }));
+            } catch { }
         };
 
         const getAllProfiles = () => {
@@ -229,7 +273,7 @@ const bcpCheckPending = new Map();
             const me = myId();
             const out = Object.assign({}, reg);
             const loc = readLocalSelf();
-            if (me && !out[me] && (loc.handle || loc.badges.length)) out[me] = loc;
+            if (me && !out[me] && (loc.handle || loc.badges.length || loc.decoration)) out[me] = loc;
             return out;
         };
 
@@ -257,13 +301,16 @@ const bcpCheckPending = new Map();
             });
         }
 
-        const saveRemoteProfile = (handle, badges) => new Promise(resolve => {
+        const saveRemoteProfile = (handle, badges, decoration) => new Promise(resolve => {
             const uid = myId();
             if (!uid) { resolve({ ok: false, error: "Log into Discord first" }); return; }
             const cleanHandle = String(handle || "").trim().replace(/^@+/, "");
             const cleanBadges = normBadges(badges);
+            const cleanDeco = decoration && decoration.asset
+                ? { asset: String(decoration.asset).trim(), skuId: String(decoration.skuId || "0").trim(), name: String(decoration.name || "").trim().slice(0, 64) }
+                : null;
             if (cleanHandle && (!HANDLE_RE.test(cleanHandle) || cleanHandle.includes(".."))) {
-                resolve({ ok: false, error: "Username must be 2–24 chars (a-z, 0-9, _, .)" });
+                resolve({ ok: false, error: "Username must be 1–24 chars (a-z, 0-9, _, .)" });
                 return;
             }
             if (cleanHandle && findLocalOwner(cleanHandle, uid)) {
@@ -275,7 +322,7 @@ const bcpCheckPending = new Map();
                 if (bcpSavePending.has(reqId)) { bcpSavePending.delete(reqId); resolve({ ok: false, status: 0, error: "Server timeout (saved locally)" }); }
             }, 6000);
             bcpSavePending.set(reqId, res => { clearTimeout(timer); resolve(res); });
-            console.log("[beecord] cmd:bc:profile-save:" + JSON.stringify({ reqId, userId: uid, handle: cleanHandle, badges: cleanBadges }));
+            console.log("[beecord] cmd:bc:profile-save:" + JSON.stringify({ reqId, userId: uid, handle: cleanHandle, badges: cleanBadges, decoration: cleanDeco }));
         });
 
         const checkRemoteHandle = handle => new Promise(resolve => {
@@ -375,39 +422,315 @@ const bcpCheckPending = new Map();
             if (row.classList.contains("bcp-badges-row") && !row.children.length) row.remove();
         };
 
+        // ---------- Discord decorations extractor & UserStore patch ----------
+        let authToken = null;
+        const captureHdr = h => {
+            try {
+                if (!h) return;
+                let a = typeof h.get === "function" ? h.get("authorization") : null;
+                if (!a && Array.isArray(h)) { const p = h.find(x => x && String(x[0]).toLowerCase() === "authorization"); a = p && p[1]; }
+                if (!a && typeof h === "object") { for (const k of Object.keys(h)) if (k.toLowerCase() === "authorization") { a = h[k]; break; } }
+                if (typeof a === "string" && a.length > 20 && !/^(bot|bearer)\s/i.test(a)) authToken = a;
+            } catch { }
+        };
+        api.patch(window, "fetch", orig => function (input, init) {
+            captureHdr(init && init.headers);
+            return orig.call(this, input, init);
+        });
+        api.patch(XMLHttpRequest.prototype, "setRequestHeader", orig => function (k, v) {
+            if (String(k).toLowerCase() === "authorization") captureHdr({ authorization: v });
+            return orig.call(this, k, v);
+        });
+
+        const getToken = () => {
+            if (authToken) return authToken;
+            try {
+                const AS = api.stores.get("AuthenticationStore");
+                const t = AS && AS.getToken && AS.getToken();
+                if (typeof t === "string" && t.length > 20) { authToken = t; return t; }
+            } catch { }
+            try {
+                const raw = localStorage.getItem("token");
+                if (raw) { const t = JSON.parse(raw); if (typeof t === "string" && t.length > 20) { authToken = t; return t; } }
+            } catch { }
+            return null;
+        };
+
+        let cachedCatalog = null;
+        const loadCachedDecos = () => {
+            if (cachedCatalog) return cachedCatalog;
+            try {
+                const raw = localStorage.getItem(DECO_CACHE_KEY);
+                const d = raw ? JSON.parse(raw) : null;
+                if (d && Array.isArray(d.items)) { cachedCatalog = d; return d; }
+            } catch { }
+            cachedCatalog = { at: 0, items: [] };
+            return cachedCatalog;
+        };
+        const saveCachedDecos = items => {
+            cachedCatalog = { at: Date.now(), items };
+            try { localStorage.setItem(DECO_CACHE_KEY, JSON.stringify(cachedCatalog)); } catch { }
+        };
+
+        const DECO_ASSET_RE = /^[a-zA-Z0-9_.-]{6,96}$/;
+        const collectIntoMap = (root, outMap, defaultCat) => {
+            const seen = new Set();
+            const walk = (node, catName, prodName, skuHint, depth) => {
+                if (!node || depth > 9 || typeof node !== "object" || node.nodeType) return;
+                if (seen.has(node)) return;
+                seen.add(node);
+
+                if (node instanceof Map || node instanceof Set) {
+                    for (const v of node.values()) walk(v, catName, prodName, skuHint, depth + 1);
+                    return;
+                }
+                if (Array.isArray(node)) {
+                    for (const v of node) walk(v, catName, prodName, skuHint, depth + 1);
+                    return;
+                }
+
+                const nextCat = (typeof node.category_name === "string" && node.category_name)
+                    || (node.products || node.items || node.store_listing_id ? (typeof node.name === "string" && !node.sku_id ? node.name : null) : null)
+                    || (Array.isArray(node.products) && typeof node.name === "string" ? node.name : null)
+                    || catName;
+                const nextProd = (node.sku_id || node.skuId) && typeof node.name === "string" ? node.name : prodName;
+                const nextSku = String(node.sku_id || node.skuId || skuHint || "");
+
+                // Direct avatarDecorationData shape (from UserStore / profiles)
+                if (node.avatarDecorationData && typeof node.avatarDecorationData === "object") {
+                    const ad = node.avatarDecorationData;
+                    if (typeof ad.asset === "string" && DECO_ASSET_RE.test(ad.asset) && !outMap.has(ad.asset)) {
+                        outMap.set(ad.asset, {
+                            asset: ad.asset,
+                            skuId: String(ad.skuId || ad.sku_id || "0"),
+                            name: String(node.globalName || node.username ? `${node.globalName || node.username}'s Frame` : ad.asset),
+                            category: "In Discord"
+                        });
+                    }
+                }
+
+                // Collectibles item shape (type === 0 -> Avatar Decoration)
+                const isExplicitDeco = node.type === 0 || node.collectible_type === 0 || node.collectibleType === 0;
+                const isImplicitDeco = node.type === undefined && typeof node.asset === "string" && typeof node.label === "string" && !node.effects && !node.palette;
+                if ((isExplicitDeco || isImplicitDeco) && typeof node.asset === "string" && DECO_ASSET_RE.test(node.asset)) {
+                    const name = String(node.label || nextProd || nextCat || node.asset).slice(0, 64);
+                    const prev = outMap.get(node.asset);
+                    if (!prev || prev.category === "In Discord") {
+                        outMap.set(node.asset, {
+                            asset: node.asset,
+                            skuId: /^\d+$/.test(nextSku) ? nextSku : (prev ? prev.skuId : "0"),
+                            name,
+                            category: String(nextCat || defaultCat || "Shop").slice(0, 40)
+                        });
+                    }
+                }
+
+                for (const k of Object.keys(node)) {
+                    if (k === "parent" || k === "_dispatcher") continue;
+                    let v; try { v = node[k]; } catch { continue; }
+                    if (v && typeof v === "object") walk(v, nextCat, nextProd, nextSku, depth + 1);
+                }
+            };
+            walk(root, defaultCat || "Shop", "", "", 0);
+        };
+
+        const harvestLocalDecorations = outMap => {
+            try {
+                for (const sn of api.stores.names()) {
+                    if (/collectible|shop|decor|storefront|purchase/i.test(sn)) {
+                        const st = api.stores.get(sn);
+                        if (!st) continue;
+                        try { collectIntoMap(st, outMap, "Shop"); } catch { }
+                        try { if (typeof st.getCategories === "function") collectIntoMap(st.getCategories(), outMap, "Shop"); } catch { }
+                        try { if (typeof st.getProducts === "function") collectIntoMap(st.getProducts(), outMap, "Shop"); } catch { }
+                    }
+                }
+            } catch { }
+            try {
+                const US = api.stores.get("UserStore");
+                const users = US && US.getUsers && US.getUsers();
+                if (users && typeof users === "object") collectIntoMap(Object.values(users), outMap, "In Discord");
+            } catch { }
+        };
+
+        let decoFetchInFlight = null;
+        const extractDiscordDecorations = async (force = false) => {
+            const cached = loadCachedDecos();
+            const map = new Map();
+            for (const it of cached.items) if (it && it.asset && DECO_ASSET_RE.test(it.asset)) map.set(it.asset, it);
+            harvestLocalDecorations(map);
+
+            const stale = !cached.at || Date.now() - cached.at > 6 * 3600 * 1000 || map.size < 20;
+            if (!force && !stale) {
+                const list = [...map.values()];
+                if (list.length > cached.items.length) saveCachedDecos(list);
+                return list;
+            }
+            if (decoFetchInFlight) return decoFetchInFlight;
+
+            decoFetchInFlight = (async () => {
+                let RestAPI = null;
+                try {
+                    RestAPI = api.webpack.find(o => o && typeof o.get === "function" && typeof o.post === "function" && typeof o.patch === "function" && typeof o.del === "function");
+                } catch { }
+                const tok = getToken();
+                const fetchEp = async (path, query) => {
+                    if (RestAPI) {
+                        try {
+                            const r = await RestAPI.get({ url: path, query });
+                            if (r && (r.body || r.text)) return r.body || JSON.parse(r.text);
+                        } catch { }
+                    }
+                    if (tok) {
+                        try {
+                            const qs = query ? ("?" + new URLSearchParams(query).toString()) : "";
+                            const r = await fetch("https://discord.com/api/v9" + path + qs, { headers: { Authorization: tok } });
+                            if (r.ok) return await r.json();
+                        } catch { }
+                    }
+                    return null;
+                };
+
+                const payloads = await Promise.all([
+                    fetchEp("/collectibles-categories", { include_bundles: "true", variants_return_style: "1" }),
+                    fetchEp("/collectibles-categories/v2", { include_bundles: "true" }),
+                    fetchEp("/users/@me/collectibles-purchases", null)
+                ]);
+                for (const body of payloads) {
+                    if (body) collectIntoMap(body, map, "Shop");
+                }
+                const list = [...map.values()];
+                saveCachedDecos(list);
+                return list;
+            })().finally(() => { decoFetchInFlight = null; });
+
+            return decoFetchInFlight;
+        };
+
+        // ---------- UserStore avatar decoration injection (client-sided + synced) ----------
+        const origDecoMap = new WeakMap();
+        const touchedUsers = new Set();
+        let decoUserPatched = false;
+
+        const syncUserDeco = (user, profiles, enabled) => {
+            if (!user || !user.id) return false;
+            const uid = String(user.id);
+            if (!origDecoMap.has(user)) origDecoMap.set(user, user.avatarDecorationData === undefined ? null : user.avatarDecorationData);
+            touchedUsers.add(user);
+            const p = profiles[uid];
+            const d = enabled && p && p.decoration && p.decoration.asset ? p.decoration : null;
+            const want = d ? { asset: String(d.asset), skuId: String(d.skuId || "0"), expiresAt: null } : origDecoMap.get(user);
+            const cur = user.avatarDecorationData || null;
+            const same = (!cur && !want) || (cur && want && cur.asset === want.asset && String(cur.skuId || cur.sku_id || "") === String(want.skuId || ""));
+            if (same) return false;
+            try {
+                user.avatarDecorationData = want;
+                return true;
+            } catch {
+                try {
+                    Object.defineProperty(user, "avatarDecorationData", { value: want, configurable: true, writable: true, enumerable: true });
+                    return true;
+                } catch { return false; }
+            }
+        };
+
+        const applyAllDecorations = (restoreOnly = false) => {
+            let US = null;
+            try {
+                US = api.stores.get("UserStore") || api.webpack.findByProps(["getCurrentUser", "getUser"], "getCurrentUser");
+            } catch { }
+            if (!US) return;
+            if (!decoUserPatched && !restoreOnly) {
+                decoUserPatched = true;
+                for (const fnName of ["getUser", "getCurrentUser", "findByTag"]) {
+                    if (typeof US[fnName] === "function") {
+                        api.patch(US, fnName, orig => function (...a) {
+                            const res = orig.apply(this, a);
+                            if (res && res.id) {
+                                const enabled = api.settings.get("unlockDecorations", true) !== false;
+                                syncUserDeco(res, getAllProfiles(), enabled);
+                            }
+                            return res;
+                        });
+                    }
+                }
+            }
+            const enabled = !restoreOnly && api.settings.get("unlockDecorations", true) !== false;
+            const profiles = restoreOnly ? {} : getAllProfiles();
+            let changed = false;
+            try {
+                const users = US.getUsers && US.getUsers();
+                if (users && typeof users === "object") {
+                    for (const u of Object.values(users)) if (syncUserDeco(u, profiles, enabled)) changed = true;
+                }
+                const cur = US.getCurrentUser && US.getCurrentUser();
+                if (cur && syncUserDeco(cur, profiles, enabled)) changed = true;
+            } catch { }
+            for (const u of touchedUsers) {
+                if (syncUserDeco(u, profiles, enabled)) changed = true;
+            }
+            if (changed && typeof US.emitChange === "function") {
+                try { US.emitChange(); } catch { }
+            }
+        };
+
         // ---------- shared live profile editor ----------
         bcpCreateEditor = () => {
             const loc = readLocalSelf();
             let draftBadges = normBadges(loc.badges);
             let draftHandle = loc.handle || "";
+            let draftDeco = loc.decoration || null;
             const me = myId();
             const liveMe = me && getAllProfiles()[me];
             if (liveMe) {
                 draftHandle = liveMe.handle || draftHandle;
                 if (Array.isArray(liveMe.badges) && liveMe.badges.length) draftBadges = normBadges(liveMe.badges);
+                if (liveMe.decoration && liveMe.decoration.asset) draftDeco = liveMe.decoration;
             }
 
+            let curAvatarUrl = "";
+            try {
+                const US = api.stores.get("UserStore");
+                const u = US && US.getCurrentUser && US.getCurrentUser();
+                curAvatarUrl = (u && u.getAvatarURL && u.getAvatarURL(null, 80, false))
+                    || (u && u.avatar ? `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.png?size=80` : "https://cdn.discordapp.com/embed/avatars/0.png");
+            } catch { curAvatarUrl = "https://cdn.discordapp.com/embed/avatars/0.png"; }
+
             const card = h("div", { class: "bcp-ed-card" });
-            const status = h("div", { class: "bcp-ed-status" }, "Claim a unique @username and click any badges below. Visible to all Skycord users.");
+            const status = h("div", { class: "bcp-ed-status" }, "Claim a 1–24 char unique @username, equip badges & unlock Discord decorations.");
             const setStatus = (msg, cls) => {
                 status.textContent = msg;
                 status.className = "bcp-ed-status" + (cls ? " " + cls : "");
             };
 
+            const pvAvWrap = h("div", { class: "bcp-ed-pv-av-wrap" },
+                h("img", { class: "bcp-ed-pv-av", src: curAvatarUrl, alt: "" })
+            );
+            const pvDecoImg = h("img", { class: "bcp-ed-pv-deco", alt: "", style: "display:none" });
+            pvAvWrap.append(pvDecoImg);
+
             const pvAt = h("span", { class: "bcp-ed-pv-at" });
             const pvCount = h("span", { class: "bcp-ed-pv-count" });
             const pvBadges = h("div", { class: "bcp-ed-pv-badges" });
             const previewBar = h("div", { class: "bcp-ed-preview" },
-                h("div", { class: "bcp-ed-pv-user" }, pvAt, pvCount),
+                h("div", { class: "bcp-ed-pv-user" }, pvAvWrap, pvAt, pvCount),
                 pvBadges
             );
-            const hoverNote = h("div", { class: "bcp-ed-hover" }, "Hover any badge to inspect its name; click to toggle.");
+            const hoverNote = h("div", { class: "bcp-ed-hover" }, "Hover any badge or decoration to preview; click Save & Apply to sync.");
 
             const updatePreview = () => {
                 const clean = draftHandle.trim().replace(/^@+/, "");
                 pvAt.textContent = clean ? "@" + clean : "@your_username";
                 pvAt.className = "bcp-ed-pv-at" + (clean ? "" : " empty");
-                pvCount.textContent = draftBadges.length + " / " + BADGES.length;
+                pvCount.textContent = draftBadges.length + " badges" + (draftDeco ? " · Frame" : "");
+                if (draftDeco && draftDeco.asset) {
+                    pvDecoImg.src = decoUrl(draftDeco.asset, true);
+                    pvDecoImg.style.display = "block";
+                    pvDecoImg.title = draftDeco.name || "Avatar Decoration";
+                } else {
+                    pvDecoImg.style.display = "none";
+                    pvDecoImg.removeAttribute("src");
+                }
                 if (!draftBadges.length) {
                     pvBadges.replaceChildren(h("span", { class: "bcp-ed-pv-none" }, "No badges equipped"));
                     return;
@@ -429,7 +752,7 @@ const bcpCheckPending = new Map();
                 }).filter(Boolean));
             };
 
-            const handleIn = h("input", { class: "bcp-ed-in", type: "text", maxlength: "24", placeholder: "Claim unique @username (e.g. richie)", value: draftHandle });
+            const handleIn = h("input", { class: "bcp-ed-in", type: "text", maxlength: "24", placeholder: "Claim unique @username (1–24 chars, e.g. a)", value: draftHandle });
             handleIn.addEventListener("keydown", e => e.stopPropagation());
 
             let checkSeq = 0;
@@ -440,7 +763,7 @@ const bcpCheckPending = new Map();
                 clearTimeout(checkTimer);
                 if (!draftHandle) { setStatus("Username cleared (will show your Discord name).", ""); return; }
                 if (!HANDLE_RE.test(draftHandle) || draftHandle.includes("..")) {
-                    setStatus("Use 2–24 chars: letters, numbers, _ or .", "bad");
+                    setStatus("Use 1–24 chars: letters, numbers, _ or .", "bad");
                     return;
                 }
                 if (findLocalOwner(draftHandle, myId())) {
@@ -458,6 +781,7 @@ const bcpCheckPending = new Map();
                 }, 280);
             });
 
+            // ---- Tab 1: Profile & Badges ----
             const sectionsHost = h("div");
             const renderSections = () => {
                 updatePreview();
@@ -473,10 +797,10 @@ const bcpCheckPending = new Map();
                         img.draggable = false;
                         btn.append(img);
                         btn.addEventListener("mouseenter", () => {
-                            hoverNote.replaceChildren(b.name, active ? " · Equipped" : " · Click to equip");
+                            hoverNote.textContent = b.name + (active ? " · Equipped" : " · Click to equip");
                         });
                         btn.addEventListener("mouseleave", () => {
-                            hoverNote.textContent = "Hover any badge to inspect its name; click to toggle.";
+                            hoverNote.textContent = "Hover any badge or decoration to preview; click Save & Apply to sync.";
                         });
                         btn.addEventListener("click", () => {
                             const idx = draftBadges.indexOf(b.id);
@@ -497,33 +821,157 @@ const bcpCheckPending = new Map();
             };
             renderSections();
 
+            // ---- Tab 2: Discord Avatar Decorations (Free Unlock + Live Extraction) ----
+            let decoList = loadCachedDecos().items.slice();
+            let decoQuery = "";
+            let decoCat = "All";
+
+            const decoSearch = h("input", { class: "bcp-ed-in", type: "text", placeholder: "Search Discord decorations...", value: "" });
+            decoSearch.addEventListener("keydown", e => e.stopPropagation());
+            const decoRefreshBtn = h("button", { type: "button", class: "bcp-ed-btn ghost" }, "Extract from Discord");
+            const decoRemoveBtn = h("button", { type: "button", class: "bcp-ed-btn ghost" }, "Remove");
+            const decoCatsRow = h("div", { class: "bcp-deco-cats" });
+            const decoGrid = h("div", { class: "bcp-deco-grid" });
+
+            const renderDecos = () => {
+                updatePreview();
+                const cats = ["All", ...new Set(decoList.map(d => d.category).filter(Boolean))];
+                if (!cats.includes(decoCat)) decoCat = "All";
+                decoCatsRow.replaceChildren(...cats.map(c => {
+                    const b = h("button", { type: "button", class: "bcp-deco-cat" + (decoCat === c ? " on" : "") }, c);
+                    b.addEventListener("click", () => { decoCat = c; renderDecos(); });
+                    return b;
+                }));
+
+                const q = decoQuery.trim().toLowerCase();
+                const filtered = decoList.filter(d => {
+                    if (decoCat !== "All" && d.category !== decoCat) return false;
+                    if (q && !String(d.name || "").toLowerCase().includes(q) && !String(d.category || "").toLowerCase().includes(q)) return false;
+                    return true;
+                });
+
+                if (!filtered.length) {
+                    decoGrid.replaceChildren(h("div", { class: "bcp-deco-empty", style: "grid-column:1/-1" },
+                        decoList.length
+                            ? "No decorations match your search."
+                            : 'Click "Extract from Discord" above to load all official Discord avatar decorations for free.'
+                    ));
+                    return;
+                }
+
+                decoGrid.replaceChildren(...filtered.slice(0, 240).map(d => {
+                    const active = !!(draftDeco && draftDeco.asset === d.asset);
+                    const btn = h("button", { type: "button", class: "bcp-deco-tile" + (active ? " on" : ""), title: `${d.name} (${d.category})` });
+                    const av = document.createElement("img");
+                    av.className = "bcp-deco-tile-av";
+                    av.src = curAvatarUrl;
+                    av.alt = "";
+                    const fg = document.createElement("img");
+                    fg.className = "bcp-deco-tile-fg";
+                    fg.loading = "lazy";
+                    fg.src = decoUrl(d.asset, active);
+                    fg.alt = d.name;
+                    btn.append(av, fg);
+                    btn.addEventListener("mouseenter", () => {
+                        fg.src = decoUrl(d.asset, true);
+                        hoverNote.textContent = `${d.name} (${d.category}) · ${active ? "Equipped" : "Free · Click to equip"}`;
+                    });
+                    btn.addEventListener("mouseleave", () => {
+                        if (!(draftDeco && draftDeco.asset === d.asset)) fg.src = decoUrl(d.asset, false);
+                        hoverNote.textContent = "Hover any badge or decoration to preview; click Save & Apply to sync.";
+                    });
+                    btn.addEventListener("click", () => {
+                        draftDeco = active ? null : { asset: d.asset, skuId: d.skuId || "0", name: d.name || "" };
+                        renderDecos();
+                    });
+                    return btn;
+                }));
+            };
+
+            decoSearch.addEventListener("input", () => { decoQuery = decoSearch.value; renderDecos(); });
+            decoRemoveBtn.addEventListener("click", () => { draftDeco = null; renderDecos(); });
+            decoRefreshBtn.addEventListener("click", async () => {
+                decoRefreshBtn.disabled = true;
+                decoRefreshBtn.textContent = "Extracting...";
+                setStatus("Extracting decorations from Discord store & shop API...", "");
+                const list = await extractDiscordDecorations(true);
+                decoList = list;
+                decoRefreshBtn.disabled = false;
+                decoRefreshBtn.textContent = "Extract from Discord";
+                setStatus(list.length ? `Unlocked ${list.length} Discord decorations (free)!` : "Open Discord Shop once, then click Extract again.", list.length ? "ok" : "bad");
+                renderDecos();
+            });
+
+            const decoPane = h("div", { style: "display:none" },
+                h("div", { class: "bcp-deco-bar" }, decoSearch, decoRefreshBtn, decoRemoveBtn),
+                decoCatsRow,
+                decoGrid
+            );
+            const badgePane = h("div", null, sectionsHost);
+
+            let activeTab = "badges";
+            const tabBadges = h("button", { type: "button", class: "bcp-ed-tab on" }, `Badges (${BADGES.length})`);
+            const tabDecos = h("button", { type: "button", class: "bcp-ed-tab" }, `Decorations (${decoList.length || "Free"})`);
+            const switchTab = tab => {
+                activeTab = tab;
+                tabBadges.className = "bcp-ed-tab" + (tab === "badges" ? " on" : "");
+                tabDecos.className = "bcp-ed-tab" + (tab === "decos" ? " on" : "");
+                badgePane.style.display = tab === "badges" ? "" : "none";
+                decoPane.style.display = tab === "decos" ? "" : "none";
+                if (tab === "decos") {
+                    renderDecos();
+                    if (!decoList.length) {
+                        extractDiscordDecorations(true).then(list => {
+                            decoList = list;
+                            tabDecos.textContent = `Decorations (${list.length || "Free"})`;
+                            if (activeTab === "decos") renderDecos();
+                        });
+                    }
+                }
+            };
+            tabBadges.addEventListener("click", () => switchTab("badges"));
+            tabDecos.addEventListener("click", () => switchTab("decos"));
+
+            // Auto-populate decorations silently in background if not cached yet
+            extractDiscordDecorations(false).then(list => {
+                if (list.length !== decoList.length) {
+                    decoList = list;
+                    tabDecos.textContent = `Decorations (${list.length || "Free"})`;
+                    if (activeTab === "decos") renderDecos();
+                }
+            });
+
             const saveBtn = h("button", { type: "button", class: "bcp-ed-btn" }, "Save & Apply");
             saveBtn.addEventListener("click", async () => {
                 const clean = handleIn.value.trim().replace(/^@+/, "");
                 if (clean && (!HANDLE_RE.test(clean) || clean.includes(".."))) {
-                    setStatus("Invalid username format.", "bad");
+                    setStatus("Invalid username format (1–24 chars).", "bad");
                     return;
                 }
                 saveBtn.disabled = true;
                 saveBtn.textContent = "Saving...";
                 const cleanBadges = normBadges(draftBadges);
-                const res = await saveRemoteProfile(clean, cleanBadges);
+                const res = await saveRemoteProfile(clean, cleanBadges, draftDeco);
                 saveBtn.disabled = false;
                 saveBtn.textContent = "Save & Apply";
 
                 if (res.ok) {
-                    writeLocalSelf({ handle: clean, badges: cleanBadges });
+                    writeLocalSelf({ handle: clean, badges: cleanBadges, decoration: draftDeco });
                     setStatus("Saved & synced for all Skycord users!", "ok");
+                    applyAllDecorations();
                     scan();
                 } else if (res.status === 404) {
-                    writeLocalSelf({ handle: clean, badges: cleanBadges });
+                    writeLocalSelf({ handle: clean, badges: cleanBadges, decoration: draftDeco });
                     const uid = myId();
                     if (uid) {
                         window.__beecordRanks = Object.assign({}, window.__beecordRanks);
-                        window.__beecordRanks.customProfiles = Object.assign({}, window.__beecordRanks.customProfiles, { [uid]: { handle: clean, badges: cleanBadges.slice() } });
+                        window.__beecordRanks.customProfiles = Object.assign({}, window.__beecordRanks.customProfiles, {
+                            [uid]: { handle: clean, badges: cleanBadges.slice(), ...(draftDeco ? { decoration: draftDeco } : {}) }
+                        });
                         window.dispatchEvent(new CustomEvent("beecord-ranks"));
                     }
                     setStatus("Applied locally. Redeploy server/ranks-worker.js in Cloudflare so all Skycord users see it!", "");
+                    applyAllDecorations();
                     scan();
                 } else {
                     setStatus(res.error || "Could not save profile.", "bad");
@@ -544,7 +992,9 @@ const bcpCheckPending = new Map();
                 previewBar,
                 h("div", { class: "bcp-ed-in-row" }, handleIn, saveBtn),
                 status,
-                sectionsHost,
+                h("div", { class: "bcp-ed-tabs" }, tabBadges, tabDecos),
+                badgePane,
+                decoPane,
                 hoverNote
             );
             return card;
@@ -562,6 +1012,7 @@ const bcpCheckPending = new Map();
             if (document.hidden) return;
             const profiles = getAllProfiles();
             const replaceChat = api.settings.get("replaceChatNames", true) !== false;
+            applyAllDecorations();
 
             const profs = [...document.querySelectorAll(PROF_SEL)];
             const innerProfs = profs.filter(p => !profs.some(o => o !== p && p.contains(o)));
@@ -604,19 +1055,21 @@ const bcpCheckPending = new Map();
 
         refreshCustomProfile = scan;
         api.dom.observe(scan, { throttle: 350 });
-        api.on(window, "beecord-ranks", scan);
+        api.on(window, "beecord-ranks", () => { applyAllDecorations(); scan(); });
+        applyAllDecorations();
         scan();
 
         const loc = readLocalSelf();
         const me = myId();
-        if (me && (loc.handle || loc.badges.length)) {
+        if (me && (loc.handle || loc.badges.length || loc.decoration)) {
             const remote = window.__beecordRanks?.customProfiles?.[me];
-            if (!remote) saveRemoteProfile(loc.handle, loc.badges);
+            if (!remote) saveRemoteProfile(loc.handle, loc.badges, loc.decoration);
         }
 
         api.cleanup(() => {
             refreshCustomProfile = null;
             bcpCreateEditor = null;
+            applyAllDecorations(true);
             for (const el of document.querySelectorAll("[data-bcp-orig]")) restoreSafeText(el);
             for (const b of document.querySelectorAll("[data-bcp-badge], .bcp-badges-row, .bcp-ed-card")) b.remove();
         });
@@ -626,10 +1079,15 @@ const bcpCheckPending = new Map();
         const { row, toggle, note } = api.ui;
         const editor = bcpCreateEditor
             ? bcpCreateEditor()
-            : note("Enable the Custom Profile plugin to edit your username and Discord badges.");
+            : note("Enable the Custom Profile plugin to edit your username, Discord badges, and decorations.");
         return [
-            note("Customize your unique client-sided Skycord username and Discord badges (also injected inside Discord Settings → Profiles)."),
+            note("Customize your unique client-sided Skycord username (1–24 chars), Discord badges, and unlocked Discord avatar decorations (also in Discord Settings → Profiles)."),
             editor,
+            row("Unlock & show Skycord Discord decorations (Free)",
+                toggle(api.settings.get("unlockDecorations", true) !== false, v => {
+                    api.settings.set("unlockDecorations", v);
+                    if (refreshCustomProfile) refreshCustomProfile();
+                })),
             row("Show claimed username in chat & DM list too",
                 toggle(api.settings.get("replaceChatNames", true) !== false, v => {
                     api.settings.set("replaceChatNames", v);
