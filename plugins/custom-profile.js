@@ -61,6 +61,7 @@ const bcpCheckPending = new Map();
             { id: "boosting_9", group: "Server Boosting", name: "Server Boosting (24+ Months)", src: png("iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAACXBIWXMAAAsTAAALEwEAmpwYAAACV0lEQVRIx+2VTWgTQRTHU/RgtAcVBc9C72LYtFCtItZeRPFQD6Kg+HHwYHU3Fj2VilKh1A8Q7aFpIVUEiR8gHhQUESmCHrTdmmhNkE0TKohSbJrszk7+vpltNmyrTSI5eOjAH5bZ2d//zXszb32+pfHfDIw3NuCjshtxZT8+b1pfe4N3gZWIB7OIBQ2gfZmc68I6nM5t9OjUdIP7PIjNeGBtkxrCisUN4oFmgr8mk7fQlQ0Is514whl6GKBZUgU1j+8Hk5g58c2Ze0RKmMAzWhPlKfTB/3eDuajl8zC24ym38RLAcxKZSPihJDLtutSv41OOgYCLdUJRnkEvVi2+Ex/qcJOPYMBOuOpnE+zabMq8NfNTKpKdtt9bOT5sfvWsE+rjl8rXI2QeKKbF1RB3ohwhZUkTpAvMu0YzMziDtZUVXbPueT6+YnvhInWheUGE8vsqP1UqnSDNnHI/7mIluNjJ/cK86K1w9Uc3lN/rgXwoOPA3pFceg0mcw5p/ux+addsF3eUOPEe6YxfzXoDK2qqCjqXRTNolDTqwmkCGhEVsBx4jnXcLe6PqqPVJHCFppXqwVhnpoO3AH8+lR7WSOIn6ysFpbBFgw4CfMMvHUugYTaPVMbEGcJagL+hNhFKlmpxMWkqdIHixrMFoBgFKzVFdR70wIbPDIl0SQJGSyRc8pOivi/ybvXKeGiM1yH4So1ZzGUaTv3wNDBwjcOfCgrMdCBO8myXoQvmLLQaxxj1k8AOflBbAV1fRTsbT2PrHU3XVjqLTalowH1PaatPWqVct/T1rOn4DMP+HHYO6TVkAAAAASUVORK5CYII=") }
         ];
         const BADGE_MAP = new Map(BADGES.map(b => [b.id, b]));
+        const BADGE_BY_NAME = new Map(BADGES.map(b => [b.name, b]));
         const BADGE_GROUPS = ["Official & Special", "HypeSquad Houses", "Server Boosting"];
         const BADGE_ALIAS = {
             hypesquad_bravery: "bravery",
@@ -83,13 +84,12 @@ const bcpCheckPending = new Map();
         const normBadges = list => [...new Set((Array.isArray(list) ? list : []).map(b => BADGE_ALIAS[b] || b).filter(b => BADGE_MAP.has(b)))];
 
         api.addStyle(`
-        .bcp-badges-row{display:inline-flex!important;flex-wrap:wrap;align-items:center;gap:5px;margin:4px 0 2px;padding:4px 8px;border-radius:10px;
+        .bcp-badges-row{display:inline-flex!important;flex-wrap:wrap;align-items:center;gap:3px;margin:6px 0 2px;padding:3px 6px;border-radius:8px;
             width:fit-content;max-width:100%;position:relative;z-index:2;box-sizing:border-box;
-            background:var(--background-surface-high,rgba(255,255,255,.06));border:1px solid var(--border-subtle,rgba(255,255,255,.1));
-            box-shadow:0 2px 8px rgba(0,0,0,.22)}
+            background:rgba(17,18,22,.58);border:1px solid rgba(255,255,255,.08)}
         .bcp-badge-item{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;min-width:20px;flex:none;cursor:default;
-            transition:transform .14s ease}
-        .bcp-badge-item:hover{transform:scale(1.14)}
+            transition:transform .12s ease}
+        .bcp-badge-item:hover{transform:scale(1.12)}
         .bcp-badge-item img{width:18px;height:18px;min-width:18px;object-fit:contain;display:block;pointer-events:none}
 
         .bcp-ed-card,#blxstncord-panel .bcp-ed-card{margin:10px 0;padding:14px 15px;border-radius:12px;
@@ -438,19 +438,71 @@ const bcpCheckPending = new Map();
             return null;
         };
 
+        const swapNativeBadgeIcons = (scope, wantBadges) => {
+            if (!scope) return 0;
+            let count = 0;
+            const els = scope.querySelectorAll('a[href*="#bcp-"], [data-bcp-native-id], [aria-label]');
+            for (const el of els) {
+                let id = el.getAttribute("data-bcp-native-id");
+                if (!id) {
+                    const href = el.getAttribute("href") || "";
+                    const m = /#bcp-([a-z0-9_]+)$/i.exec(href);
+                    if (m && BADGE_MAP.has(m[1])) id = m[1];
+                }
+                if (!id) {
+                    const lbl = el.getAttribute("aria-label") || "";
+                    const byName = BADGE_BY_NAME.get(lbl);
+                    if (byName && wantBadges.includes(byName.id)) id = byName.id;
+                }
+                if (!id) continue;
+                const info = BADGE_MAP.get(id);
+                if (!info) continue;
+                count++;
+                el.setAttribute("data-bcp-native-id", id);
+                if (el.tagName === "A") {
+                    el.removeAttribute("href");
+                    if (!el.dataset.bcpClickBound) {
+                        el.dataset.bcpClickBound = "1";
+                        el.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); });
+                    }
+                }
+                const img = el.matches("img") ? el : el.querySelector("img");
+                if (img) {
+                    img.removeAttribute("srcset");
+                    if (img.src !== info.src) img.src = info.src;
+                    img.alt = info.name;
+                    img.style.objectFit = "contain";
+                    img.draggable = false;
+                }
+            }
+            return count;
+        };
+
         const ensureProfileBadgeRow = (prof, rawBadges) => {
             const wantBadges = normBadges(rawBadges);
+            const nativeCount = swapNativeBadgeIcons(prof, wantBadges);
             let row = findNativeBadgeRow(prof);
-            if (!row) {
+            if (row) {
+                for (const fb of prof.querySelectorAll(".bcp-badges-row")) fb.remove();
+                if (nativeCount > 0) {
+                    for (const old of row.querySelectorAll("[data-bcp-badge]")) old.remove();
+                    row.removeAttribute("data-bcp-sig");
+                    return;
+                }
+            } else if (!wantBadges.length) {
+                for (const fb of prof.querySelectorAll(".bcp-badges-row")) fb.remove();
+                return;
+            } else {
                 row = prof.querySelector(".bcp-badges-row");
-                if (!row && wantBadges.length) {
-                    const userTagEl = prof.querySelector('[class*="userTag_"], [class*="nicknameIcons_"]');
-                    if (userTagEl && userTagEl.parentElement) {
+                if (!row) {
+                    // Place cleanly below the entire username + rank tag row (never between @username and rank pill)
+                    const tagsRow = prof.querySelector('[class*="tags_"], [class*="usernameRow_"]');
+                    if (tagsRow && tagsRow.parentElement) {
                         row = h("div", { class: "bcp-badges-row" });
-                        userTagEl.insertAdjacentElement("afterend", row);
+                        tagsRow.insertAdjacentElement("afterend", row);
                     } else {
-                        const anchor = prof.querySelector('[class*="tags_"], [class*="userText_"], [class*="userInfo_"], [class*="headerTop_"], [class*="headerInner_"], [class*="body_"]')
-                            || prof.querySelector('[class*="userTagUsername_"], [class*="nickname_"]')?.parentElement;
+                        const anchor = prof.querySelector('[class*="userText_"], [class*="userInfo_"], [class*="headerTop_"], [class*="headerInner_"], [class*="body_"]')
+                            || prof.querySelector('[class*="userTag_"], [class*="nickname_"]')?.parentElement;
                         if (anchor) {
                             row = h("div", { class: "bcp-badges-row" });
                             anchor.append(row);
@@ -728,11 +780,55 @@ const bcpCheckPending = new Map();
             return changed;
         };
 
+        const origProfileBadges = new WeakMap();
+        let profStorePatched = false;
+        const syncProfileObjectBadges = (profObj, uid, profiles, restoreOnly = false) => {
+            if (!profObj || typeof profObj !== "object" || !uid) return false;
+            if (!origProfileBadges.has(profObj)) {
+                origProfileBadges.set(profObj, Array.isArray(profObj.badges) ? profObj.badges.slice() : []);
+            }
+            const orig = origProfileBadges.get(profObj);
+            const p = restoreOnly ? null : profiles[String(uid)];
+            const want = (!restoreOnly && p && Array.isArray(p.badges)) ? normBadges(p.badges) : [];
+            const sig = want.join(",");
+            if (profObj.__bcpBadgeSig === sig) return false;
+            profObj.__bcpBadgeSig = sig;
+            let next = orig.slice();
+            if (want.length) {
+                const custom = want.map(id => {
+                    const info = BADGE_MAP.get(id);
+                    return info ? {
+                        id: "bcp_" + id,
+                        description: info.name,
+                        icon: "5e74e9b61934fc1f67c65515d1f7e60d",
+                        link: "https://discord.com/#bcp-" + id
+                    } : null;
+                }).filter(Boolean);
+                next = [...orig, ...custom];
+            }
+            return setUserProp(profObj, "badges", next);
+        };
+
         const applyAllDecorations = (restoreOnly = false) => {
             let US = null;
+            let UPS = null;
             try {
                 US = api.stores.get("UserStore") || api.webpack.findByProps(["getCurrentUser", "getUser"], "getCurrentUser");
+                UPS = api.stores.get("UserProfileStore") || api.webpack.findByProps(["getUserProfile"], "getUserProfile");
             } catch { }
+            if (UPS && !profStorePatched && !restoreOnly) {
+                profStorePatched = true;
+                for (const fnName of ["getUserProfile", "getGuildMemberProfile"]) {
+                    if (typeof UPS[fnName] === "function") {
+                        api.patch(UPS, fnName, orig => function (...a) {
+                            const res = orig.apply(this, a);
+                            const uid = (res && res.userId) || (typeof a[0] === "string" ? a[0] : (typeof a[1] === "string" ? a[1] : null));
+                            if (res && uid) syncProfileObjectBadges(res, uid, getAllProfiles(), false);
+                            return res;
+                        });
+                    }
+                }
+            }
             if (!US) return;
             if (!decoUserPatched && !restoreOnly) {
                 decoUserPatched = true;
@@ -752,10 +848,16 @@ const bcpCheckPending = new Map();
             const enabled = restoreOnly ? null : (api.settings.get("unlockDecorations", true) !== false);
             const profiles = restoreOnly ? {} : getAllProfiles();
             let changed = false;
+            let profChanged = false;
             try {
                 const users = US.getUsers && US.getUsers();
                 if (users && typeof users === "object") {
-                    for (const u of Object.values(users)) if (syncUserDeco(u, profiles, enabled)) changed = true;
+                    for (const u of Object.values(users)) {
+                        if (syncUserDeco(u, profiles, enabled)) changed = true;
+                        if (UPS && UPS.getUserProfile && u && u.id) {
+                            try { if (syncProfileObjectBadges(UPS.getUserProfile(u.id), u.id, profiles, restoreOnly)) profChanged = true; } catch { }
+                        }
+                    }
                 }
                 const cur = US.getCurrentUser && US.getCurrentUser();
                 if (cur && syncUserDeco(cur, profiles, enabled)) changed = true;
@@ -765,6 +867,9 @@ const bcpCheckPending = new Map();
             }
             if (changed && typeof US.emitChange === "function") {
                 try { US.emitChange(); } catch { }
+            }
+            if ((changed || profChanged) && UPS && typeof UPS.emitChange === "function") {
+                try { UPS.emitChange(); } catch { }
             }
         };
 
@@ -1179,6 +1284,10 @@ const bcpCheckPending = new Map();
                 })();
                 const p = uid && profiles[uid];
                 const wantBadges = normBadges((p && Array.isArray(p.badges)) ? p.badges : []);
+                if (swapNativeBadgeIcons(row, wantBadges) > 0) {
+                    for (const old of row.querySelectorAll("[data-bcp-badge]")) old.remove();
+                    continue;
+                }
                 const sig = wantBadges.join(",");
                 if (row.getAttribute("data-bcp-sig") === sig) continue;
                 row.setAttribute("data-bcp-sig", sig);
@@ -1210,7 +1319,7 @@ const bcpCheckPending = new Map();
         };
 
         refreshCustomProfile = scan;
-        api.dom.observe(scan, { throttle: 350 });
+        api.dom.observe(scan, { throttle: 140 });
         api.on(window, "beecord-ranks", () => { applyAllDecorations(); scan(); });
         applyAllDecorations();
         scan();
