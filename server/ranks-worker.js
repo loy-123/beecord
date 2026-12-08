@@ -82,11 +82,16 @@ const uidTaken = (reg, uid, exceptId) =>
     Object.entries(reg.users).some(([id, u]) => id !== exceptId && String(u.uid || "").toLowerCase() === String(uid).toLowerCase());
 
 const VALID_BADGES = new Set([
-    "staff", "partner", "certified_moderator", "hypesquad_events",
-    "hypesquad_bravery", "hypesquad_brilliance", "hypesquad_balance",
+    "staff", "partner", "hypesquad_events",
+    "bravery", "brilliance", "balance",
+    "bravery_lgbtq", "brilliance_lgbtq", "balance_lgbtq",
+    "bughunter_1", "bughunter_2", "developer",
+    "early_supporter", "nitro",
+    "boosting_1", "boosting_2", "boosting_3", "boosting_4", "boosting_5",
+    "boosting_6", "boosting_7", "boosting_8", "boosting_9",
+    "certified_moderator", "hypesquad_bravery", "hypesquad_brilliance", "hypesquad_balance",
     "bug_hunter_1", "bug_hunter_2", "active_developer", "early_developer",
-    "early_supporter", "nitro", "boost_1", "boost_2", "boost_3", "boost_6",
-    "boost_9", "boost_12", "boost_15", "boost_18", "boost_24",
+    "boost_1", "boost_2", "boost_3", "boost_6", "boost_9", "boost_12", "boost_15", "boost_18", "boost_24",
     "pomelo", "quest", "orb", "wumpus"
 ]);
 const HANDLE_RE = /^[a-zA-Z0-9_.]{2,24}$/;
