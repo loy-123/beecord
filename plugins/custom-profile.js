@@ -300,6 +300,7 @@ const bcpCheckPending = new Map();
         let MS = null, SC = null;
         const msgAuthorId = el => {
             try {
+                const rep = el.closest && el.closest('[class*="repliedMessage_"], [class*="threadMessageAccessory_"]');
                 const row = el.closest && el.closest('[id^="chat-messages-"]');
                 if (!row) return null;
                 const m = /chat-messages-(?:(\d+)-)?(\d+)/.exec(row.id);
@@ -308,6 +309,13 @@ const bcpCheckPending = new Map();
                 SC = SC || api.stores.get("SelectedChannelStore");
                 const cid = m[1] || (SC && SC.getChannelId && SC.getChannelId());
                 const msg = MS && MS.getMessage && MS.getMessage(cid, m[2]);
+                if (rep) {
+                    const oid = ownerId(el);
+                    if (oid) return oid;
+                    const ref = msg && msg.messageReference;
+                    const rmsg = (msg && msg.referenced_message) || (ref && MS && MS.getMessage && MS.getMessage(ref.channel_id || cid, ref.message_id));
+                    return (rmsg && rmsg.author && rmsg.author.id) ? String(rmsg.author.id) : null;
+                }
                 return (msg && msg.author && msg.author.id) ? String(msg.author.id) : null;
             } catch { return null; }
         };

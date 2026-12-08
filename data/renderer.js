@@ -3906,7 +3906,7 @@
         };
         try {
             const st = document.createElement("style"); st.setAttribute("data-beecord", "ranks");
-            st.textContent = ".bc-rank-badge{display:inline-flex;flex:none;align-items:center;margin-left:6px;padding:0 6px;height:15px;border-radius:5px;vertical-align:middle;font:800 9.5px/15px var(--ig-font,ui-monospace,monospace);letter-spacing:.04em;white-space:nowrap;text-shadow:none;position:relative;top:-1px;color:var(--rc,#9dbfea);background:color-mix(in srgb,var(--rc,#9dbfea) 15%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--rc,#9dbfea) 45%,transparent)}.bc-rank-badge.bc-glow{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--rc) 55%,transparent),0 0 7px color-mix(in srgb,var(--rc) 38%,transparent)}";
+            st.textContent = ".bc-rank-badge{display:inline-flex;flex:none;align-items:center;margin-left:6px;padding:0 6px;height:15px;border-radius:5px;vertical-align:middle;font:800 9.5px/15px var(--ig-font,ui-monospace,monospace);letter-spacing:.04em;white-space:nowrap;text-shadow:none;position:relative;top:-1px;color:var(--rc,#9dbfea);background:color-mix(in srgb,var(--rc,#9dbfea) 15%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--rc,#9dbfea) 45%,transparent)}.bc-rank-badge.bc-glow{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--rc) 55%,transparent),0 0 7px color-mix(in srgb,var(--rc) 38%,transparent)}[class*='repliedMessage_'] .bc-rank-badge{margin-right:5px}";
             (document.head || document.documentElement).append(st);
         } catch { }
 
@@ -3929,11 +3929,19 @@
         let MS = null, SC = null;
         const authorId = el => {
             try {
+                const rep = el.closest && el.closest('[class*="repliedMessage_"], [class*="threadMessageAccessory_"]');
                 const row = el.closest && el.closest('[id^="chat-messages-"]'); if (!row) return null;
                 const m = /chat-messages-(?:(\d+)-)?(\d+)/.exec(row.id); if (!m) return null;
                 MS = MS || getStore("MessageStore"); SC = SC || getStore("SelectedChannelStore");
                 const cid = m[1] || (SC && SC.getChannelId && SC.getChannelId());
                 const msg = MS && MS.getMessage && MS.getMessage(cid, m[2]);
+                if (rep) {
+                    const oid = profileUserId(el);
+                    if (oid) return oid;
+                    const ref = msg && msg.messageReference;
+                    const rmsg = (msg && msg.referenced_message) || (ref && MS && MS.getMessage && MS.getMessage(ref.channel_id || cid, ref.message_id));
+                    return (rmsg && rmsg.author && rmsg.author.id) || null;
+                }
                 return (msg && msg.author && msg.author.id) || null;
             } catch { return null; }
         };
