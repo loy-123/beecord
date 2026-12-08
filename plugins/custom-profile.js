@@ -278,7 +278,10 @@ const bcpCheckPending = new Map();
             const me = myId();
             const out = Object.assign({}, reg);
             const loc = readLocalSelf();
-            if (me && !out[me] && (loc.handle || loc.displayName || loc.badges.length || loc.decoration)) out[me] = loc;
+            if (me) {
+                if (!out[me] && (loc.handle || loc.displayName || loc.badges.length || loc.decoration)) out[me] = loc;
+                else if (loc.displayName) out[me] = Object.assign({}, out[me], { displayName: loc.displayName });
+            }
             return out;
         };
 
@@ -306,11 +309,10 @@ const bcpCheckPending = new Map();
             });
         }
 
-        const saveRemoteProfile = (handle, badges, decoration, displayName) => new Promise(resolve => {
+        const saveRemoteProfile = (handle, badges, decoration) => new Promise(resolve => {
             const uid = myId();
             if (!uid) { resolve({ ok: false, error: "Log into Discord first" }); return; }
             const cleanHandle = String(handle || "").trim().replace(/^@+/, "");
-            const cleanDisplay = String(displayName || "").trim().slice(0, 32);
             const cleanBadges = normBadges(badges);
             const cleanDeco = decoration && decoration.asset
                 ? { asset: String(decoration.asset).trim(), skuId: String(decoration.skuId || "0").trim(), name: String(decoration.name || "").trim().slice(0, 64) }
@@ -328,7 +330,7 @@ const bcpCheckPending = new Map();
                 if (bcpSavePending.has(reqId)) { bcpSavePending.delete(reqId); resolve({ ok: false, status: 0, error: "Server timeout — quit Discord completely (tray) & reopen to update loader.js" }); }
             }, 6000);
             bcpSavePending.set(reqId, res => { clearTimeout(timer); resolve(res); });
-            console.log("[beecord] cmd:bc:profile-save:" + JSON.stringify({ reqId, userId: uid, handle: cleanHandle, displayName: cleanDisplay, badges: cleanBadges, decoration: cleanDeco }));
+            console.log("[beecord] cmd:bc:profile-save:" + JSON.stringify({ reqId, userId: uid, handle: cleanHandle, badges: cleanBadges, decoration: cleanDeco }));
         });
 
         const checkRemoteHandle = handle => new Promise(resolve => {
@@ -826,7 +828,7 @@ const bcpCheckPending = new Map();
             const handleIn = h("input", { class: "bcp-ed-in", type: "text", maxlength: "24", placeholder: "Username @handle (e.g. x, 1–24 chars)", value: draftHandle });
             handleIn.addEventListener("keydown", e => e.stopPropagation());
 
-            const displayIn = h("input", { class: "bcp-ed-in", type: "text", maxlength: "32", placeholder: "Display Name (blank = Discord name)", value: draftDisplay });
+            const displayIn = h("input", { class: "bcp-ed-in", type: "text", maxlength: "32", placeholder: "Display Name (local, blank = Discord)", value: draftDisplay });
             displayIn.addEventListener("keydown", e => e.stopPropagation());
             displayIn.addEventListener("input", () => {
                 draftDisplay = displayIn.value;
@@ -1030,17 +1032,16 @@ const bcpCheckPending = new Map();
                 saveBtn.disabled = true;
                 saveBtn.textContent = "Saving...";
                 const cleanBadges = normBadges(draftBadges);
-                const res = await saveRemoteProfile(clean, cleanBadges, draftDeco, cleanDisplay);
+                writeLocalSelf({ handle: clean, displayName: cleanDisplay, badges: cleanBadges, decoration: draftDeco });
+                const res = await saveRemoteProfile(clean, cleanBadges, draftDeco);
                 saveBtn.disabled = false;
                 saveBtn.textContent = "Save & Apply";
 
                 if (res.ok) {
-                    writeLocalSelf({ handle: clean, displayName: cleanDisplay, badges: cleanBadges, decoration: draftDeco });
-                    setStatus("Saved & synced for all Skycord users!", "ok");
+                    setStatus("Saved! Username, badges & frame synced for Skycord (Display Name local).", "ok");
                     applyAllDecorations();
                     scan();
                 } else if (res.status === 404) {
-                    writeLocalSelf({ handle: clean, displayName: cleanDisplay, badges: cleanBadges, decoration: draftDeco });
                     const uid = myId();
                     if (uid) {
                         window.__beecordRanks = Object.assign({}, window.__beecordRanks);
@@ -1058,6 +1059,8 @@ const bcpCheckPending = new Map();
                     applyAllDecorations();
                     scan();
                 } else {
+                    applyAllDecorations();
+                    scan();
                     setStatus(res.error || "Could not save profile.", "bad");
                 }
             });
@@ -1155,9 +1158,9 @@ const bcpCheckPending = new Map();
 
         const loc = readLocalSelf();
         const me = myId();
-        if (me && (loc.handle || loc.displayName || loc.badges.length || loc.decoration)) {
+        if (me && (loc.handle || loc.badges.length || loc.decoration)) {
             const remote = window.__beecordRanks?.customProfiles?.[me];
-            if (!remote) saveRemoteProfile(loc.handle, loc.badges, loc.decoration, loc.displayName);
+            if (!remote) saveRemoteProfile(loc.handle, loc.badges, loc.decoration);
         }
 
         api.cleanup(() => {
