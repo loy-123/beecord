@@ -84,10 +84,10 @@ const bcpCheckPending = new Map();
         const normBadges = list => [...new Set((Array.isArray(list) ? list : []).map(b => BADGE_ALIAS[b] || b).filter(b => BADGE_MAP.has(b)))];
 
         api.addStyle(`
-        .bcp-badges-row{display:inline-flex!important;flex-wrap:wrap;align-items:center;gap:3px;margin:6px 0 2px;padding:3px 6px;border-radius:8px;
-            width:fit-content;max-width:100%;position:relative;z-index:2;box-sizing:border-box;
-            background:rgba(17,18,22,.58);border:1px solid rgba(255,255,255,.08)}
-        .bcp-badge-item{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;min-width:20px;flex:none;cursor:default;
+        .bcp-badges-row{display:inline-flex!important;flex-wrap:wrap;align-items:center;gap:3px;margin:0 0 0 2px;padding:3px 6px;border-radius:8px;
+            width:fit-content;max-width:100%;position:relative;z-index:2;box-sizing:border-box;vertical-align:middle;
+            background:rgba(255,255,255,.075)}
+        .bcp-badge-item{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;min-width:18px;flex:none;cursor:default;
             transition:transform .12s ease}
         .bcp-badge-item:hover{transform:scale(1.12)}
         .bcp-badge-item img{width:18px;height:18px;min-width:18px;object-fit:contain;display:block;pointer-events:none}
@@ -426,80 +426,35 @@ const bcpCheckPending = new Map();
             return null;
         };
 
+        const isValidBadgeRow = el => el && el.tagName !== "BUTTON" && !el.closest("button") && (el.offsetParent !== null || el.children.length > 0);
         const findNativeBadgeRow = prof => {
             for (const cand of prof.querySelectorAll(ROW_SEL)) {
-                if (cand.offsetParent !== null || cand.children.length > 0) return cand;
+                if (isValidBadgeRow(cand)) return cand;
             }
             const badgeImg = prof.querySelector('img[class*="profileBadge"]');
             if (badgeImg) {
                 const r = badgeImg.closest('[class*="profileBadges"], [class*="badgeList"], [class*="container_"]') || badgeImg.parentElement?.parentElement;
-                if (r && prof.contains(r)) return r;
+                if (r && prof.contains(r) && isValidBadgeRow(r)) return r;
             }
             return null;
         };
 
-        const swapNativeBadgeIcons = (scope, wantBadges) => {
-            if (!scope) return 0;
-            let count = 0;
-            const els = scope.querySelectorAll('a[href*="#bcp-"], [data-bcp-native-id], [aria-label]');
-            for (const el of els) {
-                let id = el.getAttribute("data-bcp-native-id");
-                if (!id) {
-                    const href = el.getAttribute("href") || "";
-                    const m = /#bcp-([a-z0-9_]+)$/i.exec(href);
-                    if (m && BADGE_MAP.has(m[1])) id = m[1];
-                }
-                if (!id) {
-                    const lbl = el.getAttribute("aria-label") || "";
-                    const byName = BADGE_BY_NAME.get(lbl);
-                    if (byName && wantBadges.includes(byName.id)) id = byName.id;
-                }
-                if (!id) continue;
-                const info = BADGE_MAP.get(id);
-                if (!info) continue;
-                count++;
-                el.setAttribute("data-bcp-native-id", id);
-                if (el.tagName === "A") {
-                    el.removeAttribute("href");
-                    if (!el.dataset.bcpClickBound) {
-                        el.dataset.bcpClickBound = "1";
-                        el.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); });
-                    }
-                }
-                const img = el.matches("img") ? el : el.querySelector("img");
-                if (img) {
-                    img.removeAttribute("srcset");
-                    if (img.src !== info.src) img.src = info.src;
-                    img.alt = info.name;
-                    img.style.objectFit = "contain";
-                    img.draggable = false;
-                }
-            }
-            return count;
-        };
-
         const ensureProfileBadgeRow = (prof, rawBadges) => {
             const wantBadges = normBadges(rawBadges);
-            const nativeCount = swapNativeBadgeIcons(prof, wantBadges);
             let row = findNativeBadgeRow(prof);
             if (row) {
                 for (const fb of prof.querySelectorAll(".bcp-badges-row")) fb.remove();
-                if (nativeCount > 0) {
-                    for (const old of row.querySelectorAll("[data-bcp-badge]")) old.remove();
-                    row.removeAttribute("data-bcp-sig");
-                    return;
-                }
             } else if (!wantBadges.length) {
                 for (const fb of prof.querySelectorAll(".bcp-badges-row")) fb.remove();
                 return;
             } else {
                 row = prof.querySelector(".bcp-badges-row");
                 if (!row) {
-                    // Place cleanly below the entire username + rank tag row (never between @username and rank pill)
+                    // Place inline right next to username + rank tag inside tags/usernameRow (no +2 overflow)
                     const tagsRow = prof.querySelector('[class*="tags_"], [class*="usernameRow_"]');
-                    if (tagsRow && tagsRow.parentElement) {
+                    if (tagsRow) {
                         row = h("div", { class: "bcp-badges-row" });
-                        tagsRow.insertAdjacentElement("afterend", row);
+                        tagsRow.append(row);
                     } else {
                         const anchor = prof.querySelector('[class*="userText_"], [class*="userInfo_"], [class*="headerTop_"], [class*="headerInner_"], [class*="body_"]')
                             || prof.querySelector('[class*="userTag_"], [class*="nickname_"]')?.parentElement;
@@ -780,55 +735,11 @@ const bcpCheckPending = new Map();
             return changed;
         };
 
-        const origProfileBadges = new WeakMap();
-        let profStorePatched = false;
-        const syncProfileObjectBadges = (profObj, uid, profiles, restoreOnly = false) => {
-            if (!profObj || typeof profObj !== "object" || !uid) return false;
-            if (!origProfileBadges.has(profObj)) {
-                origProfileBadges.set(profObj, Array.isArray(profObj.badges) ? profObj.badges.slice() : []);
-            }
-            const orig = origProfileBadges.get(profObj);
-            const p = restoreOnly ? null : profiles[String(uid)];
-            const want = (!restoreOnly && p && Array.isArray(p.badges)) ? normBadges(p.badges) : [];
-            const sig = want.join(",");
-            if (profObj.__bcpBadgeSig === sig) return false;
-            profObj.__bcpBadgeSig = sig;
-            let next = orig.slice();
-            if (want.length) {
-                const custom = want.map(id => {
-                    const info = BADGE_MAP.get(id);
-                    return info ? {
-                        id: "bcp_" + id,
-                        description: info.name,
-                        icon: "5e74e9b61934fc1f67c65515d1f7e60d",
-                        link: "https://discord.com/#bcp-" + id
-                    } : null;
-                }).filter(Boolean);
-                next = [...orig, ...custom];
-            }
-            return setUserProp(profObj, "badges", next);
-        };
-
         const applyAllDecorations = (restoreOnly = false) => {
             let US = null;
-            let UPS = null;
             try {
                 US = api.stores.get("UserStore") || api.webpack.findByProps(["getCurrentUser", "getUser"], "getCurrentUser");
-                UPS = api.stores.get("UserProfileStore") || api.webpack.findByProps(["getUserProfile"], "getUserProfile");
             } catch { }
-            if (UPS && !profStorePatched && !restoreOnly) {
-                profStorePatched = true;
-                for (const fnName of ["getUserProfile", "getGuildMemberProfile"]) {
-                    if (typeof UPS[fnName] === "function") {
-                        api.patch(UPS, fnName, orig => function (...a) {
-                            const res = orig.apply(this, a);
-                            const uid = (res && res.userId) || (typeof a[0] === "string" ? a[0] : (typeof a[1] === "string" ? a[1] : null));
-                            if (res && uid) syncProfileObjectBadges(res, uid, getAllProfiles(), false);
-                            return res;
-                        });
-                    }
-                }
-            }
             if (!US) return;
             if (!decoUserPatched && !restoreOnly) {
                 decoUserPatched = true;
@@ -848,16 +759,10 @@ const bcpCheckPending = new Map();
             const enabled = restoreOnly ? null : (api.settings.get("unlockDecorations", true) !== false);
             const profiles = restoreOnly ? {} : getAllProfiles();
             let changed = false;
-            let profChanged = false;
             try {
                 const users = US.getUsers && US.getUsers();
                 if (users && typeof users === "object") {
-                    for (const u of Object.values(users)) {
-                        if (syncUserDeco(u, profiles, enabled)) changed = true;
-                        if (UPS && UPS.getUserProfile && u && u.id) {
-                            try { if (syncProfileObjectBadges(UPS.getUserProfile(u.id), u.id, profiles, restoreOnly)) profChanged = true; } catch { }
-                        }
-                    }
+                    for (const u of Object.values(users)) if (syncUserDeco(u, profiles, enabled)) changed = true;
                 }
                 const cur = US.getCurrentUser && US.getCurrentUser();
                 if (cur && syncUserDeco(cur, profiles, enabled)) changed = true;
@@ -867,9 +772,6 @@ const bcpCheckPending = new Map();
             }
             if (changed && typeof US.emitChange === "function") {
                 try { US.emitChange(); } catch { }
-            }
-            if ((changed || profChanged) && UPS && typeof UPS.emitChange === "function") {
-                try { UPS.emitChange(); } catch { }
             }
         };
 
@@ -1277,17 +1179,13 @@ const bcpCheckPending = new Map();
 
             // Fallback: also catch any visible standalone profile badge rows inside dialogs/popouts not matched by PROF_SEL
             for (const row of document.querySelectorAll(ROW_SEL)) {
-                if (innerProfs.some(pr => pr.contains(row))) continue;
+                if (!isValidBadgeRow(row) || innerProfs.some(pr => pr.contains(row))) continue;
                 const uid = ownerId(row) || (() => {
                     const box = row.closest('[role="dialog"], [class*="outer_"], [class*="layer_"]');
                     return box ? profileOwnerId(box) : null;
                 })();
                 const p = uid && profiles[uid];
                 const wantBadges = normBadges((p && Array.isArray(p.badges)) ? p.badges : []);
-                if (swapNativeBadgeIcons(row, wantBadges) > 0) {
-                    for (const old of row.querySelectorAll("[data-bcp-badge]")) old.remove();
-                    continue;
-                }
                 const sig = wantBadges.join(",");
                 if (row.getAttribute("data-bcp-sig") === sig) continue;
                 row.setAttribute("data-bcp-sig", sig);
