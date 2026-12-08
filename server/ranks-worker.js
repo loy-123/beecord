@@ -87,7 +87,7 @@ const VALID_BADGES = new Set([
     "bug_hunter_1", "bug_hunter_2", "active_developer", "early_developer",
     "early_supporter", "nitro", "boost_1", "boost_2", "boost_3", "boost_6",
     "boost_9", "boost_12", "boost_15", "boost_18", "boost_24",
-    "pomelo", "quest", "orb"
+    "pomelo", "quest", "orb", "wumpus"
 ]);
 const HANDLE_RE = /^[a-zA-Z0-9_.]{2,24}$/;
 async function loadCustomProfiles(env) {
