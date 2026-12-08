@@ -262,6 +262,7 @@ export default {
                 }
             }
             const badges = [...new Set((Array.isArray(b.badges) ? b.badges : []).map(x => String(x || "").trim()).filter(x => VALID_BADGES.has(x)))].slice(0, 25);
+            const displayName = typeof b.displayName === "string" ? b.displayName.trim().slice(0, 32) : "";
             let decoration = null;
             if (b.decoration && typeof b.decoration === "object") {
                 const asset = String(b.decoration.asset || "").trim();
@@ -271,8 +272,14 @@ export default {
                     decoration = { asset, skuId: skuId || "0", name: dname };
                 }
             }
-            if (!handleRaw && !badges.length && !decoration) delete cp[uid];
-            else cp[uid] = { handle: handleRaw || "", badges, ...(decoration ? { decoration } : {}), updatedAt: Date.now() };
+            if (!handleRaw && !displayName && !badges.length && !decoration) delete cp[uid];
+            else cp[uid] = {
+                handle: handleRaw || "",
+                ...(displayName ? { displayName } : {}),
+                badges,
+                ...(decoration ? { decoration } : {}),
+                updatedAt: Date.now()
+            };
             await saveCustomProfiles(env, cp);
             return json({ ok: true, profile: cp[uid] || null, customProfiles: cp });
         }

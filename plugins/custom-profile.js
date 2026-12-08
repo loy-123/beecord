@@ -255,16 +255,21 @@ const bcpCheckPending = new Map();
                     ? { asset: String(d.decoration.asset), skuId: String(d.decoration.skuId || "0"), name: String(d.decoration.name || "") }
                     : null;
                 return d && typeof d === "object"
-                    ? { handle: String(d.handle || ""), badges: normBadges(d.badges), decoration: deco }
-                    : { handle: "", badges: [], decoration: null };
-            } catch { return { handle: "", badges: [], decoration: null }; }
+                    ? { handle: String(d.handle || ""), displayName: String(d.displayName || ""), badges: normBadges(d.badges), decoration: deco }
+                    : { handle: "", displayName: "", badges: [], decoration: null };
+            } catch { return { handle: "", displayName: "", badges: [], decoration: null }; }
         };
         const writeLocalSelf = prof => {
             try {
                 const deco = prof.decoration && prof.decoration.asset
                     ? { asset: String(prof.decoration.asset), skuId: String(prof.decoration.skuId || "0"), name: String(prof.decoration.name || "") }
                     : null;
-                localStorage.setItem(SELF_CACHE_KEY, JSON.stringify({ handle: prof.handle || "", badges: normBadges(prof.badges), decoration: deco }));
+                localStorage.setItem(SELF_CACHE_KEY, JSON.stringify({
+                    handle: prof.handle || "",
+                    displayName: prof.displayName || "",
+                    badges: normBadges(prof.badges),
+                    decoration: deco
+                }));
             } catch { }
         };
 
@@ -273,7 +278,7 @@ const bcpCheckPending = new Map();
             const me = myId();
             const out = Object.assign({}, reg);
             const loc = readLocalSelf();
-            if (me && !out[me] && (loc.handle || loc.badges.length || loc.decoration)) out[me] = loc;
+            if (me && !out[me] && (loc.handle || loc.displayName || loc.badges.length || loc.decoration)) out[me] = loc;
             return out;
         };
 
@@ -301,10 +306,11 @@ const bcpCheckPending = new Map();
             });
         }
 
-        const saveRemoteProfile = (handle, badges, decoration) => new Promise(resolve => {
+        const saveRemoteProfile = (handle, badges, decoration, displayName) => new Promise(resolve => {
             const uid = myId();
             if (!uid) { resolve({ ok: false, error: "Log into Discord first" }); return; }
             const cleanHandle = String(handle || "").trim().replace(/^@+/, "");
+            const cleanDisplay = String(displayName || "").trim().slice(0, 32);
             const cleanBadges = normBadges(badges);
             const cleanDeco = decoration && decoration.asset
                 ? { asset: String(decoration.asset).trim(), skuId: String(decoration.skuId || "0").trim(), name: String(decoration.name || "").trim().slice(0, 64) }
@@ -322,7 +328,7 @@ const bcpCheckPending = new Map();
                 if (bcpSavePending.has(reqId)) { bcpSavePending.delete(reqId); resolve({ ok: false, status: 0, error: "Server timeout — quit Discord completely (tray) & reopen to update loader.js" }); }
             }, 6000);
             bcpSavePending.set(reqId, res => { clearTimeout(timer); resolve(res); });
-            console.log("[beecord] cmd:bc:profile-save:" + JSON.stringify({ reqId, userId: uid, handle: cleanHandle, badges: cleanBadges, decoration: cleanDeco }));
+            console.log("[beecord] cmd:bc:profile-save:" + JSON.stringify({ reqId, userId: uid, handle: cleanHandle, displayName: cleanDisplay, badges: cleanBadges, decoration: cleanDeco }));
         });
 
         const checkRemoteHandle = handle => new Promise(resolve => {
@@ -402,7 +408,7 @@ const bcpCheckPending = new Map();
             if (!row && wantBadges.length) {
                 row = prof.querySelector(".bcp-badges-row");
                 if (!row) {
-                    const anchor = prof.querySelector('[class*="userText_"], [class*="userInfo_"], [class*="headerTop_"]')
+                    const anchor = prof.querySelector('[class*="tags_"], [class*="userText_"], [class*="userInfo_"], [class*="headerTop_"]')
                         || prof.querySelector('[class*="userTag_"], [class*="nickname_"]')?.parentElement;
                     if (anchor) {
                         row = h("div", { class: "bcp-badges-row" });
@@ -607,31 +613,77 @@ const bcpCheckPending = new Map();
             return decoFetchInFlight;
         };
 
-        // ---------- UserStore avatar decoration injection (client-sided + synced) ----------
-        const origDecoMap = new WeakMap();
+        // ---------- UserStore username, displayName & avatar decoration injection ----------
+        const origUserMap = new WeakMap();
+        const overrodeHandle = new WeakSet();
+        const overrodeGlobal = new WeakSet();
         const touchedUsers = new Set();
         let decoUserPatched = false;
+
+        const setUserProp = (u, k, val) => {
+            if (u[k] === val) return false;
+            try { u[k] = val; return true; } catch {
+                try { Object.defineProperty(u, k, { value: val, configurable: true, writable: true, enumerable: true }); return true; } catch { return false; }
+            }
+        };
+
+        const ensureOrig = u => {
+            if (!origUserMap.has(u)) {
+                origUserMap.set(u, {
+                    username: u.username,
+                    globalName: u.globalName,
+                    avatarDecorationData: u.avatarDecorationData === undefined ? null : u.avatarDecorationData
+                });
+            }
+            return origUserMap.get(u);
+        };
+
+        const origGlobalOf = uid => {
+            if (!uid) return "";
+            try {
+                const US = api.stores.get("UserStore");
+                const u = US && US.getUser && US.getUser(uid);
+                if (!u) return "";
+                const o = origUserMap.get(u);
+                if (overrodeGlobal.has(u) && o) return String(o.globalName || "");
+                return String(u.globalName || "");
+            } catch { return ""; }
+        };
 
         const syncUserDeco = (user, profiles, enabled) => {
             if (!user || !user.id) return false;
             const uid = String(user.id);
-            if (!origDecoMap.has(user)) origDecoMap.set(user, user.avatarDecorationData === undefined ? null : user.avatarDecorationData);
+            const orig = ensureOrig(user);
             touchedUsers.add(user);
             const p = profiles[uid];
-            const d = enabled && p && p.decoration && p.decoration.asset ? p.decoration : null;
-            const want = d ? { asset: String(d.asset), skuId: String(d.skuId || "0"), expiresAt: null } : origDecoMap.get(user);
-            const cur = user.avatarDecorationData || null;
-            const same = (!cur && !want) || (cur && want && cur.asset === want.asset && String(cur.skuId || cur.sku_id || "") === String(want.skuId || ""));
-            if (same) return false;
-            try {
-                user.avatarDecorationData = want;
-                return true;
-            } catch {
-                try {
-                    Object.defineProperty(user, "avatarDecorationData", { value: want, configurable: true, writable: true, enumerable: true });
-                    return true;
-                } catch { return false; }
+            let changed = false;
+
+            // Username (client-sided claimed @handle)
+            if (enabled !== null && p && p.handle) {
+                if (!overrodeHandle.has(user)) { orig.username = user.username; overrodeHandle.add(user); }
+                if (setUserProp(user, "username", p.handle)) changed = true;
+            } else if (overrodeHandle.has(user)) {
+                overrodeHandle.delete(user);
+                if (setUserProp(user, "username", orig.username)) changed = true;
             }
+
+            // Optional Display Name (leave Discord's own display name untouched if empty)
+            if (enabled !== null && p && p.displayName) {
+                if (!overrodeGlobal.has(user)) { orig.globalName = user.globalName; overrodeGlobal.add(user); }
+                if (setUserProp(user, "globalName", p.displayName)) changed = true;
+            } else if (overrodeGlobal.has(user)) {
+                overrodeGlobal.delete(user);
+                if (setUserProp(user, "globalName", orig.globalName)) changed = true;
+            }
+
+            // Avatar Decoration
+            const d = enabled && p && p.decoration && p.decoration.asset ? p.decoration : null;
+            const wantDeco = d ? { asset: String(d.asset), skuId: String(d.skuId || "0"), expiresAt: null } : orig.avatarDecorationData;
+            const curDeco = user.avatarDecorationData || null;
+            const sameDeco = (!curDeco && !wantDeco) || (curDeco && wantDeco && curDeco.asset === wantDeco.asset && String(curDeco.skuId || curDeco.sku_id || "") === String(wantDeco.skuId || ""));
+            if (!sameDeco && setUserProp(user, "avatarDecorationData", wantDeco)) changed = true;
+
+            return changed;
         };
 
         const applyAllDecorations = (restoreOnly = false) => {
@@ -655,7 +707,7 @@ const bcpCheckPending = new Map();
                     }
                 }
             }
-            const enabled = !restoreOnly && api.settings.get("unlockDecorations", true) !== false;
+            const enabled = restoreOnly ? null : (api.settings.get("unlockDecorations", true) !== false);
             const profiles = restoreOnly ? {} : getAllProfiles();
             let changed = false;
             try {
@@ -679,25 +731,35 @@ const bcpCheckPending = new Map();
             const loc = readLocalSelf();
             let draftBadges = normBadges(loc.badges);
             let draftHandle = loc.handle || "";
+            let draftDisplay = loc.displayName || "";
             let draftDeco = loc.decoration || null;
             const me = myId();
             const liveMe = me && getAllProfiles()[me];
             if (liveMe) {
                 draftHandle = liveMe.handle || draftHandle;
+                draftDisplay = liveMe.displayName !== undefined ? liveMe.displayName : draftDisplay;
                 if (Array.isArray(liveMe.badges) && liveMe.badges.length) draftBadges = normBadges(liveMe.badges);
                 if (liveMe.decoration && liveMe.decoration.asset) draftDeco = liveMe.decoration;
             }
 
             let curAvatarUrl = "";
+            let curDiscordUser = "";
+            let curDiscordDisplay = "";
             try {
                 const US = api.stores.get("UserStore");
                 const u = US && US.getCurrentUser && US.getCurrentUser();
-                curAvatarUrl = (u && u.getAvatarURL && u.getAvatarURL(null, 80, false))
-                    || (u && u.avatar ? `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.png?size=80` : "https://cdn.discordapp.com/embed/avatars/0.png");
-            } catch { curAvatarUrl = "https://cdn.discordapp.com/embed/avatars/0.png"; }
+                if (u) {
+                    const o = origUserMap.get(u);
+                    curDiscordUser = (overrodeHandle.has(u) && o ? o.username : u.username) || "";
+                    curDiscordDisplay = (overrodeGlobal.has(u) && o ? o.globalName : u.globalName) || "";
+                    curAvatarUrl = (u.getAvatarURL && u.getAvatarURL(null, 80, false))
+                        || (u.avatar ? `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.png?size=80` : "");
+                }
+            } catch { }
+            if (!curAvatarUrl) curAvatarUrl = "https://cdn.discordapp.com/embed/avatars/0.png";
 
             const card = h("div", { class: "bcp-ed-card" });
-            const status = h("div", { class: "bcp-ed-status" }, "Claim a 1–24 char unique @username, equip badges & unlock Discord decorations.");
+            const status = h("div", { class: "bcp-ed-status" }, "Claim a 1–24 char unique @username (e.g. x). Display Name stays Discord's unless set.");
             const setStatus = (msg, cls) => {
                 status.textContent = msg;
                 status.className = "bcp-ed-status" + (cls ? " " + cls : "");
@@ -709,19 +771,28 @@ const bcpCheckPending = new Map();
             const pvDecoImg = h("img", { class: "bcp-ed-pv-deco", alt: "", style: "display:none" });
             pvAvWrap.append(pvDecoImg);
 
-            const pvAt = h("span", { class: "bcp-ed-pv-at" });
+            const pvDisplay = h("span", { class: "bcp-ed-pv-at" });
+            const pvAt = h("span", { class: "bcp-ed-pv-count" });
             const pvCount = h("span", { class: "bcp-ed-pv-count" });
             const pvBadges = h("div", { class: "bcp-ed-pv-badges" });
             const previewBar = h("div", { class: "bcp-ed-preview" },
-                h("div", { class: "bcp-ed-pv-user" }, pvAvWrap, pvAt, pvCount),
+                h("div", { class: "bcp-ed-pv-user" }, pvAvWrap,
+                    h("div", { style: "display:flex;flex-direction:column;gap:2px;min-width:0" },
+                        h("div", { style: "display:flex;align-items:center;gap:6px" }, pvDisplay, pvCount),
+                        pvAt
+                    )
+                ),
                 pvBadges
             );
             const hoverNote = h("div", { class: "bcp-ed-hover" }, "Hover any badge or decoration to preview; click Save & Apply to sync.");
 
             const updatePreview = () => {
-                const clean = draftHandle.trim().replace(/^@+/, "");
-                pvAt.textContent = clean ? "@" + clean : "@your_username";
-                pvAt.className = "bcp-ed-pv-at" + (clean ? "" : " empty");
+                const cleanU = draftHandle.trim().replace(/^@+/, "");
+                const cleanD = draftDisplay.trim();
+                const effectiveD = cleanD || curDiscordDisplay || cleanU || curDiscordUser || "User";
+                pvDisplay.textContent = effectiveD;
+                pvDisplay.className = "bcp-ed-pv-at";
+                pvAt.textContent = "@" + (cleanU || curDiscordUser || "username");
                 pvCount.textContent = draftBadges.length + " badges" + (draftDeco ? " · Frame" : "");
                 if (draftDeco && draftDeco.asset) {
                     pvDecoImg.src = decoUrl(draftDeco.asset, true);
@@ -752,8 +823,15 @@ const bcpCheckPending = new Map();
                 }).filter(Boolean));
             };
 
-            const handleIn = h("input", { class: "bcp-ed-in", type: "text", maxlength: "24", placeholder: "Claim unique @username (1–24 chars, e.g. a)", value: draftHandle });
+            const handleIn = h("input", { class: "bcp-ed-in", type: "text", maxlength: "24", placeholder: "Username @handle (e.g. x, 1–24 chars)", value: draftHandle });
             handleIn.addEventListener("keydown", e => e.stopPropagation());
+
+            const displayIn = h("input", { class: "bcp-ed-in", type: "text", maxlength: "32", placeholder: "Display Name (blank = Discord name)", value: draftDisplay });
+            displayIn.addEventListener("keydown", e => e.stopPropagation());
+            displayIn.addEventListener("input", () => {
+                draftDisplay = displayIn.value;
+                updatePreview();
+            });
 
             let checkSeq = 0;
             let checkTimer = 0;
@@ -944,6 +1022,7 @@ const bcpCheckPending = new Map();
             const saveBtn = h("button", { type: "button", class: "bcp-ed-btn" }, "Save & Apply");
             saveBtn.addEventListener("click", async () => {
                 const clean = handleIn.value.trim().replace(/^@+/, "");
+                const cleanDisplay = displayIn.value.trim().slice(0, 32);
                 if (clean && (!HANDLE_RE.test(clean) || clean.includes(".."))) {
                     setStatus("Invalid username format (1–24 chars).", "bad");
                     return;
@@ -951,22 +1030,27 @@ const bcpCheckPending = new Map();
                 saveBtn.disabled = true;
                 saveBtn.textContent = "Saving...";
                 const cleanBadges = normBadges(draftBadges);
-                const res = await saveRemoteProfile(clean, cleanBadges, draftDeco);
+                const res = await saveRemoteProfile(clean, cleanBadges, draftDeco, cleanDisplay);
                 saveBtn.disabled = false;
                 saveBtn.textContent = "Save & Apply";
 
                 if (res.ok) {
-                    writeLocalSelf({ handle: clean, badges: cleanBadges, decoration: draftDeco });
+                    writeLocalSelf({ handle: clean, displayName: cleanDisplay, badges: cleanBadges, decoration: draftDeco });
                     setStatus("Saved & synced for all Skycord users!", "ok");
                     applyAllDecorations();
                     scan();
                 } else if (res.status === 404) {
-                    writeLocalSelf({ handle: clean, badges: cleanBadges, decoration: draftDeco });
+                    writeLocalSelf({ handle: clean, displayName: cleanDisplay, badges: cleanBadges, decoration: draftDeco });
                     const uid = myId();
                     if (uid) {
                         window.__beecordRanks = Object.assign({}, window.__beecordRanks);
                         window.__beecordRanks.customProfiles = Object.assign({}, window.__beecordRanks.customProfiles, {
-                            [uid]: { handle: clean, badges: cleanBadges.slice(), ...(draftDeco ? { decoration: draftDeco } : {}) }
+                            [uid]: {
+                                handle: clean,
+                                ...(cleanDisplay ? { displayName: cleanDisplay } : {}),
+                                badges: cleanBadges.slice(),
+                                ...(draftDeco ? { decoration: draftDeco } : {})
+                            }
                         });
                         window.dispatchEvent(new CustomEvent("beecord-ranks"));
                     }
@@ -990,7 +1074,7 @@ const bcpCheckPending = new Map();
                     h("div", { style: "display:flex;gap:6px" }, allBtn, clearBtn)
                 ),
                 previewBar,
-                h("div", { class: "bcp-ed-in-row" }, handleIn, saveBtn),
+                h("div", { class: "bcp-ed-in-row" }, handleIn, displayIn, saveBtn),
                 status,
                 h("div", { class: "bcp-ed-tabs" }, tabBadges, tabDecos),
                 badgePane,
@@ -1008,6 +1092,13 @@ const bcpCheckPending = new Map();
         };
 
         // ---------- DOM scanner ----------
+        const effectiveDisplay = (uid, p) => {
+            if (!p) return null;
+            if (p.displayName) return p.displayName;
+            if (p.handle && !origGlobalOf(uid)) return p.handle;
+            return null;
+        };
+
         const scan = () => {
             if (document.hidden) return;
             const profiles = getAllProfiles();
@@ -1029,8 +1120,9 @@ const bcpCheckPending = new Map();
                         restoreSafeText(t);
                     }
                 }
+                const wantProfDisplay = effectiveDisplay(uid, p);
                 for (const n of prof.querySelectorAll('[class*="nickname_"], [class*="displayName_"]')) {
-                    if (replaceChat && p && p.handle) setSafeText(n, p.handle);
+                    if (wantProfDisplay) setSafeText(n, wantProfDisplay);
                     else restoreSafeText(n);
                 }
             }
@@ -1038,7 +1130,8 @@ const bcpCheckPending = new Map();
             for (const el of document.querySelectorAll('[id^="chat-messages-"] [class*="username_"]')) {
                 const aid = replaceChat ? msgAuthorId(el) : null;
                 const p = aid && profiles[aid];
-                if (p && p.handle) setSafeText(el, p.handle);
+                const want = effectiveDisplay(aid, p);
+                if (want) setSafeText(el, want);
                 else restoreSafeText(el);
             }
             for (const row of document.querySelectorAll('[class*="privateChannels_"] [class*="channel_"]')) {
@@ -1046,7 +1139,8 @@ const bcpCheckPending = new Map();
                 if (!nameEl) continue;
                 const uid = replaceChat ? ownerId(row) : null;
                 const p = uid && profiles[uid];
-                if (p && p.handle) setSafeText(nameEl, p.handle);
+                const want = effectiveDisplay(uid, p);
+                if (want) setSafeText(nameEl, want);
                 else restoreSafeText(nameEl);
             }
 
@@ -1061,9 +1155,9 @@ const bcpCheckPending = new Map();
 
         const loc = readLocalSelf();
         const me = myId();
-        if (me && (loc.handle || loc.badges.length || loc.decoration)) {
+        if (me && (loc.handle || loc.displayName || loc.badges.length || loc.decoration)) {
             const remote = window.__beecordRanks?.customProfiles?.[me];
-            if (!remote) saveRemoteProfile(loc.handle, loc.badges, loc.decoration);
+            if (!remote) saveRemoteProfile(loc.handle, loc.badges, loc.decoration, loc.displayName);
         }
 
         api.cleanup(() => {
