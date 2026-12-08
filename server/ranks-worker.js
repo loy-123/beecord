@@ -271,8 +271,51 @@ export default {
                     decoration = { asset, skuId: skuId || "0", name: dname };
                 }
             }
-            if (!handleRaw && !badges.length && !decoration) delete cp[uid];
-            else cp[uid] = { handle: handleRaw || "", badges, ...(decoration ? { decoration } : {}), updatedAt: Date.now() };
+            let nameplate = null;
+            if (b.nameplate && typeof b.nameplate === "object") {
+                const asset = String(b.nameplate.asset || "").trim();
+                const skuId = String(b.nameplate.skuId || b.nameplate.sku_id || "").trim();
+                const palette = String(b.nameplate.palette || "none").trim().slice(0, 24);
+                const label = String(b.nameplate.label || b.nameplate.name || "").trim().slice(0, 64);
+                if (/^[a-zA-Z0-9_./-]{4,128}$/.test(asset) && !asset.includes("..") && (!skuId || /^\d{1,25}$/.test(skuId))) {
+                    nameplate = { asset, skuId: skuId || "0", palette: /^[a-z_]+$/.test(palette) ? palette : "none", label };
+                }
+            }
+            let profileEffect = null;
+            if (b.profileEffect && typeof b.profileEffect === "object") {
+                const skuId = String(b.profileEffect.skuId || b.profileEffect.sku_id || b.profileEffect.id || "").trim();
+                const ename = String(b.profileEffect.name || b.profileEffect.title || "").trim().slice(0, 64);
+                if (/^\d{1,25}$/.test(skuId)) {
+                    profileEffect = { skuId, id: skuId, name: ename };
+                }
+            }
+            let profileFrame = null;
+            if (b.profileFrame && typeof b.profileFrame === "object") {
+                const asset = String(b.profileFrame.asset || "").trim();
+                const skuId = String(b.profileFrame.skuId || b.profileFrame.sku_id || "").trim();
+                const fname = String(b.profileFrame.name || "").trim().slice(0, 64);
+                if (/^[a-zA-Z0-9_./-]{4,128}$/.test(asset) && !asset.includes("..") && (!skuId || /^\d{1,25}$/.test(skuId))) {
+                    profileFrame = { asset, skuId: skuId || "0", name: fname };
+                }
+            }
+            let themeColors = null;
+            if (Array.isArray(b.themeColors) && b.themeColors.length === 2) {
+                const c0 = Number(b.themeColors[0]), c1 = Number(b.themeColors[1]);
+                if (Number.isInteger(c0) && Number.isInteger(c1) && c0 >= 0 && c0 <= 0xffffff && c1 >= 0 && c1 <= 0xffffff) {
+                    themeColors = [c0, c1];
+                }
+            }
+            if (!handleRaw && !badges.length && !decoration && !nameplate && !profileEffect && !profileFrame && !themeColors) delete cp[uid];
+            else cp[uid] = {
+                handle: handleRaw || "",
+                badges,
+                ...(decoration ? { decoration } : {}),
+                ...(nameplate ? { nameplate } : {}),
+                ...(profileEffect ? { profileEffect } : {}),
+                ...(profileFrame ? { profileFrame } : {}),
+                ...(themeColors ? { themeColors } : {}),
+                updatedAt: Date.now()
+            };
             await saveCustomProfiles(env, cp);
             return json({ ok: true, profile: cp[uid] || null, customProfiles: cp });
         }

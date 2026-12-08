@@ -25,8 +25,35 @@ const bcpCheckPending = new Map();
         const HANDLE_RE = /^[a-zA-Z0-9_.]{1,24}$/;
         const SELF_CACHE_KEY = "skycord_custom_profile_self";
         const DECO_CACHE_KEY = "skycord_discord_decorations_v1";
+        const CAT_CACHE_KEY = "skycord_discord_collectibles_v2";
         const decoUrl = (asset, animate = true) =>
             `https://cdn.discordapp.com/avatar-decoration-presets/${encodeURIComponent(asset)}.png?size=96&passthrough=${animate ? "true" : "false"}`;
+        const npBase = asset => {
+            const s = String(asset || "").replace(/^\/+/, "");
+            return s.endsWith("/") ? s : s + "/";
+        };
+        const npStaticUrl = asset => `https://cdn.discordapp.com/assets/collectibles/${npBase(asset)}static.png`;
+        const npWebmUrl = asset => `https://cdn.discordapp.com/assets/collectibles/${npBase(asset)}asset.webm`;
+        const absUrl = u => (!u ? "" : (/^https?:\/\//i.test(u) ? u : `https://cdn.discordapp.com/assets/collectibles/${String(u).replace(/^\/+/, "")}`));
+        const hexStr = n => "#" + Math.max(0, Math.min(0xffffff, Number(n) || 0)).toString(16).padStart(6, "0");
+        const hexInt = s => parseInt(String(s || "#000000").replace(/^#/, ""), 16) & 0xffffff;
+        const THEME_PRESETS = [
+            { name: "Crimson Night", colors: [0x2a0912, 0x9b1c31] },
+            { name: "Sakura Glow", colors: [0x2f1325, 0xe87ea1] },
+            { name: "Midnight Cobalt", colors: [0x0c162d, 0x3b82f6] },
+            { name: "Void Amethyst", colors: [0x1a0f2e, 0x9333ea] },
+            { name: "Cyber Mint", colors: [0x092420, 0x10b981] },
+            { name: "Royal Gold", colors: [0x241a08, 0xd99b26] },
+            { name: "Sunset Ember", colors: [0x2e1209, 0xf97316] },
+            { name: "Neon Rose", colors: [0x270c1c, 0xf43f5e] },
+            { name: "Arctic Ice", colors: [0x0e1d2f, 0x7dd3fc] },
+            { name: "Obsidian Mono", colors: [0x090a0e, 0x3f4350] }
+        ];
+        const PALETTE_COLOR = {
+            berry: "#a83878", bubble_gum: "#e573b3", clover: "#43a047", cobalt: "#3b6be0",
+            crimson: "#c62828", forest: "#2e7d32", lemon: "#d4b120", sky: "#3898e2",
+            teal: "#1b9b8e", violet: "#7e57c2", white: "#cfd8dc", none: "#2b2d31"
+        };
 
         const png = b64 => "data:image/png;base64," + b64;
 
@@ -157,11 +184,11 @@ const bcpCheckPending = new Map();
         .bcp-ed-pv-av-wrap{position:relative;width:40px;height:40px;flex:none;display:flex;align-items:center;justify-content:center}
         .bcp-ed-pv-av{width:32px;height:32px;border-radius:50%;object-fit:cover;display:block;background:rgba(255,255,255,.08)}
         .bcp-ed-pv-deco{position:absolute;inset:0;width:40px;height:40px;object-fit:contain;pointer-events:none;z-index:2}
-        .bcp-ed-tabs{display:flex;gap:6px;margin:8px 0}
+        .bcp-ed-tabs{display:flex;gap:5px;flex-wrap:wrap;margin:8px 0}
         .bcp-ed-card button.bcp-ed-tab,#blxstncord-panel .bcp-ed-card button.bcp-ed-tab{
-            flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:30px;padding:0 10px;border-radius:8px;cursor:pointer;
-            font:700 11.5px var(--font-primary,sans-serif);color:var(--text-muted,#a6b0c3);
-            background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);transition:all .14s ease}
+            flex:1 1 auto;min-width:86px;display:inline-flex;align-items:center;justify-content:center;gap:5px;height:29px;padding:0 9px;border-radius:8px;cursor:pointer;
+            font:700 11px var(--font-primary,sans-serif);color:var(--text-muted,#a6b0c3);
+            background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);transition:all .14s ease;white-space:nowrap}
         .bcp-ed-card button.bcp-ed-tab.on,#blxstncord-panel .bcp-ed-card button.bcp-ed-tab.on{
             color:#fff;background:color-mix(in srgb,var(--bc-user-accent,var(--ig-accent,var(--brand-500,#5865f2))) 24%,rgba(255,255,255,.06));
             border-color:var(--bc-user-accent,var(--ig-accent,var(--brand-500,#5865f2)))}
@@ -185,6 +212,43 @@ const bcpCheckPending = new Map();
             box-shadow:0 0 12px color-mix(in srgb,var(--bc-user-accent,var(--ig-accent,var(--brand-500,#9dbfea))) 30%,transparent)}
         .bcp-deco-tile-av{width:32px;height:32px;border-radius:50%;object-fit:cover;opacity:.82;pointer-events:none}
         .bcp-deco-tile-fg{position:absolute;width:44px;height:44px;object-fit:contain;pointer-events:none}
+
+        .bcp-fx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:7px;max-height:264px;overflow-y:auto;padding:3px 2px}
+        .bcp-ed-card button.bcp-fx-tile,#blxstncord-panel .bcp-ed-card button.bcp-fx-tile{
+            position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;width:100%;height:112px;border-radius:10px;overflow:hidden;cursor:pointer;
+            background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);box-sizing:border-box;transition:transform .13s ease,border-color .13s ease,box-shadow .13s ease}
+        .bcp-ed-card button.bcp-fx-tile:hover,#blxstncord-panel .bcp-ed-card button.bcp-fx-tile:hover{transform:translateY(-2px);border-color:rgba(255,255,255,.28)}
+        .bcp-ed-card button.bcp-fx-tile.on,#blxstncord-panel .bcp-ed-card button.bcp-fx-tile.on{
+            border-color:var(--bc-user-accent,var(--ig-accent,var(--brand-500,#9dbfea)));
+            box-shadow:0 0 12px color-mix(in srgb,var(--bc-user-accent,var(--ig-accent,var(--brand-500,#9dbfea))) 34%,transparent)}
+        .bcp-fx-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+        .bcp-fx-lbl{position:relative;z-index:2;width:100%;padding:4px 5px;font-size:10px;font-weight:700;color:#fff;text-align:center;
+            background:linear-gradient(transparent,rgba(0,0,0,.84));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-sizing:border-box}
+
+        .bcp-np-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:7px;max-height:264px;overflow-y:auto;padding:3px 2px}
+        .bcp-ed-card button.bcp-np-tile,#blxstncord-panel .bcp-ed-card button.bcp-np-tile{
+            position:relative;display:flex;align-items:center;gap:8px;width:100%;height:48px;padding:0 10px;border-radius:10px;overflow:hidden;cursor:pointer;
+            background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);box-sizing:border-box;text-align:left;
+            transition:transform .13s ease,border-color .13s ease,box-shadow .13s ease}
+        .bcp-ed-card button.bcp-np-tile:hover,#blxstncord-panel .bcp-ed-card button.bcp-np-tile:hover{transform:translateY(-1px);border-color:rgba(255,255,255,.28)}
+        .bcp-ed-card button.bcp-np-tile.on,#blxstncord-panel .bcp-ed-card button.bcp-np-tile.on{
+            border-color:var(--bc-user-accent,var(--ig-accent,var(--brand-500,#9dbfea)));
+            box-shadow:0 0 12px color-mix(in srgb,var(--bc-user-accent,var(--ig-accent,var(--brand-500,#9dbfea))) 34%,transparent)}
+        .bcp-np-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;z-index:1}
+        .bcp-np-av{position:relative;z-index:2;width:28px;height:28px;border-radius:50%;object-fit:cover;flex:none;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+        .bcp-np-name{position:relative;z-index:2;font-size:11.5px;font-weight:700;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.85);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+        .bcp-th-presets{display:grid;grid-template-columns:repeat(auto-fill,minmax(122px,1fr));gap:6px;margin:6px 0 10px}
+        .bcp-ed-card button.bcp-th-chip,#blxstncord-panel .bcp-ed-card button.bcp-th-chip{
+            display:flex;align-items:center;gap:7px;height:34px;padding:0 9px;border-radius:9px;cursor:pointer;font:700 11px var(--font-primary,sans-serif);
+            color:#f1f5f9;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);box-sizing:border-box;transition:all .13s ease}
+        .bcp-ed-card button.bcp-th-chip:hover,#blxstncord-panel .bcp-ed-card button.bcp-th-chip:hover{transform:translateY(-1px);border-color:rgba(255,255,255,.28)}
+        .bcp-ed-card button.bcp-th-chip.on,#blxstncord-panel .bcp-ed-card button.bcp-th-chip.on{
+            border-color:var(--bc-user-accent,var(--ig-accent,var(--brand-500,#9dbfea)));box-shadow:0 0 10px color-mix(in srgb,var(--bc-user-accent,#9dbfea) 30%,transparent)}
+        .bcp-th-sw{width:18px;height:18px;border-radius:50%;flex:none;border:1px solid rgba(255,255,255,.25)}
+        .bcp-th-pick-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 10px;border-radius:9px;background:rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.07)}
+        .bcp-th-lbl{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;color:var(--text-default,#dbdee1)}
+        .bcp-th-lbl input[type=color]{width:28px;height:24px;border:none;border-radius:6px;background:transparent;cursor:pointer;padding:0}
         .bcp-deco-empty{padding:18px 10px;text-align:center;font-size:12px;color:var(--text-muted,#949ba4);background:rgba(0,0,0,.18);border-radius:9px}
         `);
 
@@ -252,24 +316,26 @@ const bcpCheckPending = new Map();
             try {
                 const raw = localStorage.getItem(SELF_CACHE_KEY);
                 const d = raw ? JSON.parse(raw) : null;
-                const deco = d && d.decoration && d.decoration.asset
-                    ? { asset: String(d.decoration.asset), skuId: String(d.decoration.skuId || "0"), name: String(d.decoration.name || "") }
-                    : null;
-                return d && typeof d === "object"
-                    ? { handle: String(d.handle || ""), displayName: String(d.displayName || ""), badges: normBadges(d.badges), decoration: deco }
-                    : { handle: "", displayName: "", badges: [], decoration: null };
-            } catch { return { handle: "", displayName: "", badges: [], decoration: null }; }
+                if (!d || typeof d !== "object") return { handle: "", displayName: "", badges: [], decoration: null, nameplate: null, profileEffect: null, profileFrame: null, themeColors: null };
+                const deco = d.decoration && d.decoration.asset ? { asset: String(d.decoration.asset), skuId: String(d.decoration.skuId || "0"), name: String(d.decoration.name || "") } : null;
+                const np = d.nameplate && d.nameplate.asset ? { asset: String(d.nameplate.asset), skuId: String(d.nameplate.skuId || "0"), palette: String(d.nameplate.palette || "none"), label: String(d.nameplate.label || d.nameplate.name || "") } : null;
+                const pe = d.profileEffect && d.profileEffect.skuId ? { skuId: String(d.profileEffect.skuId), id: String(d.profileEffect.id || d.profileEffect.skuId), name: String(d.profileEffect.name || "") } : null;
+                const pf = d.profileFrame && d.profileFrame.asset ? { asset: String(d.profileFrame.asset), skuId: String(d.profileFrame.skuId || "0"), name: String(d.profileFrame.name || "") } : null;
+                const tc = Array.isArray(d.themeColors) && d.themeColors.length === 2 ? [Number(d.themeColors[0]) & 0xffffff, Number(d.themeColors[1]) & 0xffffff] : null;
+                return { handle: String(d.handle || ""), displayName: String(d.displayName || ""), badges: normBadges(d.badges), decoration: deco, nameplate: np, profileEffect: pe, profileFrame: pf, themeColors: tc };
+            } catch { return { handle: "", displayName: "", badges: [], decoration: null, nameplate: null, profileEffect: null, profileFrame: null, themeColors: null }; }
         };
         const writeLocalSelf = prof => {
             try {
-                const deco = prof.decoration && prof.decoration.asset
-                    ? { asset: String(prof.decoration.asset), skuId: String(prof.decoration.skuId || "0"), name: String(prof.decoration.name || "") }
-                    : null;
                 localStorage.setItem(SELF_CACHE_KEY, JSON.stringify({
                     handle: prof.handle || "",
                     displayName: prof.displayName || "",
                     badges: normBadges(prof.badges),
-                    decoration: deco
+                    decoration: prof.decoration || null,
+                    nameplate: prof.nameplate || null,
+                    profileEffect: prof.profileEffect || null,
+                    profileFrame: prof.profileFrame || null,
+                    themeColors: Array.isArray(prof.themeColors) && prof.themeColors.length === 2 ? prof.themeColors : null
                 }));
             } catch { }
         };
@@ -280,8 +346,17 @@ const bcpCheckPending = new Map();
             const out = Object.assign({}, reg);
             const loc = readLocalSelf();
             if (me) {
-                if (!out[me] && (loc.handle || loc.displayName || loc.badges.length || loc.decoration)) out[me] = loc;
-                else if (loc.displayName) out[me] = Object.assign({}, out[me], { displayName: loc.displayName });
+                const hasLocalExtras = loc.handle || loc.displayName || loc.badges.length || loc.decoration || loc.nameplate || loc.profileEffect || loc.profileFrame || loc.themeColors;
+                if (!out[me] && hasLocalExtras) out[me] = loc;
+                else if (out[me]) {
+                    const merged = Object.assign({}, out[me]);
+                    if (loc.displayName) merged.displayName = loc.displayName;
+                    if (!merged.nameplate && loc.nameplate) merged.nameplate = loc.nameplate;
+                    if (!merged.profileEffect && loc.profileEffect) merged.profileEffect = loc.profileEffect;
+                    if (!merged.profileFrame && loc.profileFrame) merged.profileFrame = loc.profileFrame;
+                    if (!merged.themeColors && loc.themeColors) merged.themeColors = loc.themeColors;
+                    out[me] = merged;
+                }
             }
             return out;
         };
@@ -310,13 +385,25 @@ const bcpCheckPending = new Map();
             });
         }
 
-        const saveRemoteProfile = (handle, badges, decoration) => new Promise(resolve => {
+        const saveRemoteProfile = (handle, badges, extras = {}) => new Promise(resolve => {
             const uid = myId();
             if (!uid) { resolve({ ok: false, error: "Log into Discord first" }); return; }
             const cleanHandle = String(handle || "").trim().replace(/^@+/, "");
             const cleanBadges = normBadges(badges);
-            const cleanDeco = decoration && decoration.asset
-                ? { asset: String(decoration.asset).trim(), skuId: String(decoration.skuId || "0").trim(), name: String(decoration.name || "").trim().slice(0, 64) }
+            const decoration = extras.decoration && extras.decoration.asset
+                ? { asset: String(extras.decoration.asset).trim(), skuId: String(extras.decoration.skuId || "0").trim(), name: String(extras.decoration.name || "").trim().slice(0, 64) }
+                : null;
+            const nameplate = extras.nameplate && extras.nameplate.asset
+                ? { asset: String(extras.nameplate.asset).trim(), skuId: String(extras.nameplate.skuId || "0").trim(), palette: String(extras.nameplate.palette || "none"), label: String(extras.nameplate.label || extras.nameplate.name || "").trim().slice(0, 64) }
+                : null;
+            const profileEffect = extras.profileEffect && extras.profileEffect.skuId
+                ? { skuId: String(extras.profileEffect.skuId).trim(), id: String(extras.profileEffect.id || extras.profileEffect.skuId).trim(), name: String(extras.profileEffect.name || "").trim().slice(0, 64) }
+                : null;
+            const profileFrame = extras.profileFrame && extras.profileFrame.asset
+                ? { asset: String(extras.profileFrame.asset).trim(), skuId: String(extras.profileFrame.skuId || "0").trim(), name: String(extras.profileFrame.name || "").trim().slice(0, 64) }
+                : null;
+            const themeColors = Array.isArray(extras.themeColors) && extras.themeColors.length === 2
+                ? [Number(extras.themeColors[0]) & 0xffffff, Number(extras.themeColors[1]) & 0xffffff]
                 : null;
             if (cleanHandle && (!HANDLE_RE.test(cleanHandle) || cleanHandle.includes(".."))) {
                 resolve({ ok: false, error: "Username must be 1–24 chars (a-z, 0-9, _, .)" });
@@ -331,7 +418,10 @@ const bcpCheckPending = new Map();
                 if (bcpSavePending.has(reqId)) { bcpSavePending.delete(reqId); resolve({ ok: false, status: 0, error: "Server timeout — quit Discord completely (tray) & reopen to update loader.js" }); }
             }, 6000);
             bcpSavePending.set(reqId, res => { clearTimeout(timer); resolve(res); });
-            console.log("[beecord] cmd:bc:profile-save:" + JSON.stringify({ reqId, userId: uid, handle: cleanHandle, badges: cleanBadges, decoration: cleanDeco }));
+            console.log("[beecord] cmd:bc:profile-save:" + JSON.stringify({
+                reqId, userId: uid, handle: cleanHandle, badges: cleanBadges,
+                decoration, nameplate, profileEffect, profileFrame, themeColors
+            }));
         });
 
         const checkRemoteHandle = handle => new Promise(resolve => {
@@ -525,23 +615,47 @@ const bcpCheckPending = new Map();
         };
 
         let cachedCatalog = null;
-        const loadCachedDecos = () => {
+        const emptyCat = () => ({ at: 0, decorations: [], effects: [], nameplates: [], frames: [] });
+        const loadCachedCatalog = () => {
             if (cachedCatalog) return cachedCatalog;
             try {
-                const raw = localStorage.getItem(DECO_CACHE_KEY);
+                const raw = localStorage.getItem(CAT_CACHE_KEY);
                 const d = raw ? JSON.parse(raw) : null;
-                if (d && Array.isArray(d.items)) { cachedCatalog = d; return d; }
+                if (d && Array.isArray(d.decorations)) {
+                    cachedCatalog = {
+                        at: Number(d.at || 0),
+                        decorations: d.decorations || [],
+                        effects: Array.isArray(d.effects) ? d.effects : [],
+                        nameplates: Array.isArray(d.nameplates) ? d.nameplates : [],
+                        frames: Array.isArray(d.frames) ? d.frames : []
+                    };
+                    return cachedCatalog;
+                }
             } catch { }
-            cachedCatalog = { at: 0, items: [] };
+            const cat = emptyCat();
+            // Migrate old v1 decorations cache if present
+            try {
+                const oldRaw = localStorage.getItem(DECO_CACHE_KEY);
+                const old = oldRaw ? JSON.parse(oldRaw) : null;
+                if (old && Array.isArray(old.items)) cat.decorations = old.items;
+            } catch { }
+            cachedCatalog = cat;
             return cachedCatalog;
         };
-        const saveCachedDecos = items => {
-            cachedCatalog = { at: Date.now(), items };
-            try { localStorage.setItem(DECO_CACHE_KEY, JSON.stringify(cachedCatalog)); } catch { }
+        const saveCachedCatalog = cat => {
+            cachedCatalog = {
+                at: Date.now(),
+                decorations: cat.decorations || [],
+                effects: cat.effects || [],
+                nameplates: cat.nameplates || [],
+                frames: cat.frames || []
+            };
+            try { localStorage.setItem(CAT_CACHE_KEY, JSON.stringify(cachedCatalog)); } catch { }
         };
 
         const DECO_ASSET_RE = /^[a-zA-Z0-9_.-]{6,96}$/;
-        const collectIntoMap = (root, outMap, defaultCat) => {
+        const NP_ASSET_RE = /^[a-zA-Z0-9_./-]{4,128}$/;
+        const collectIntoCatalog = (root, maps, defaultCat) => {
             const seen = new Set();
             const walk = (node, catName, prodName, skuHint, depth) => {
                 if (!node || depth > 9 || typeof node !== "object" || node.nodeType) return;
@@ -561,14 +675,14 @@ const bcpCheckPending = new Map();
                     || (node.products || node.items || node.store_listing_id ? (typeof node.name === "string" && !node.sku_id ? node.name : null) : null)
                     || (Array.isArray(node.products) && typeof node.name === "string" ? node.name : null)
                     || catName;
-                const nextProd = (node.sku_id || node.skuId) && typeof node.name === "string" ? node.name : prodName;
-                const nextSku = String(node.sku_id || node.skuId || skuHint || "");
+                const nextProd = (node.sku_id || node.skuId) && typeof (node.name || node.title) === "string" ? (node.name || node.title) : prodName;
+                const nextSku = String(node.sku_id || node.skuId || node.id || skuHint || "");
 
-                // Direct avatarDecorationData shape (from UserStore / profiles)
+                // Direct user avatarDecorationData
                 if (node.avatarDecorationData && typeof node.avatarDecorationData === "object") {
                     const ad = node.avatarDecorationData;
-                    if (typeof ad.asset === "string" && DECO_ASSET_RE.test(ad.asset) && !outMap.has(ad.asset)) {
-                        outMap.set(ad.asset, {
+                    if (typeof ad.asset === "string" && DECO_ASSET_RE.test(ad.asset) && !maps.decorations.has(ad.asset)) {
+                        maps.decorations.set(ad.asset, {
                             asset: ad.asset,
                             skuId: String(ad.skuId || ad.sku_id || "0"),
                             name: String(node.globalName || node.username ? `${node.globalName || node.username}'s Frame` : ad.asset),
@@ -576,15 +690,77 @@ const bcpCheckPending = new Map();
                         });
                     }
                 }
+                // Direct user collectibles.nameplate
+                if (node.collectibles && node.collectibles.nameplate && typeof node.collectibles.nameplate === "object") {
+                    const np = node.collectibles.nameplate;
+                    if (typeof np.asset === "string" && NP_ASSET_RE.test(np.asset) && !maps.nameplates.has(np.asset)) {
+                        maps.nameplates.set(np.asset, {
+                            asset: np.asset,
+                            skuId: String(np.skuId || np.sku_id || "0"),
+                            palette: String(np.palette || "none"),
+                            name: String(np.label || (node.globalName || node.username ? `${node.globalName || node.username}'s Nameplate` : np.asset)),
+                            category: "In Discord"
+                        });
+                    }
+                }
 
-                // Collectibles item shape (type === 0 -> Avatar Decoration)
-                const isExplicitDeco = node.type === 0 || node.collectible_type === 0 || node.collectibleType === 0;
-                const isImplicitDeco = node.type === undefined && typeof node.asset === "string" && typeof node.label === "string" && !node.effects && !node.palette;
+                const cType = node.type !== undefined ? node.type : (node.collectible_type !== undefined ? node.collectible_type : node.collectibleType);
+
+                // Type 1: Profile Effect (from collectibles-categories or /user-profile-effects or ProfileEffectStore)
+                if ((cType === 1 || Array.isArray(node.effects) || typeof node.thumbnailPreviewSrc === "string") && !Array.isArray(node.products)) {
+                    const thumb = absUrl(node.thumbnailPreviewSrc || node.reducedMotionSrc || node.staticFrameSrc || (Array.isArray(node.effects) && node.effects[0] && node.effects[0].src) || "");
+                    const effSku = /^\d+$/.test(nextSku) ? nextSku : String(node.id || "");
+                    if (/^\d+$/.test(effSku) && thumb) {
+                        const prev = maps.effects.get(effSku);
+                        const nm = String(node.title || node.label || nextProd || node.description || `Effect ${effSku}`).slice(0, 64);
+                        if (!prev || (!prev.thumbnail && thumb)) {
+                            maps.effects.set(effSku, {
+                                skuId: effSku,
+                                id: String(node.id || effSku),
+                                name: nm,
+                                thumbnail: thumb,
+                                staticSrc: absUrl(node.staticFrameSrc || node.reducedMotionSrc || thumb),
+                                category: String(nextCat || defaultCat || "Shop").slice(0, 40)
+                            });
+                        }
+                    }
+                }
+
+                // Type 2: Nameplate
+                if ((cType === 2 || (typeof node.asset === "string" && /nameplate/i.test(node.asset))) && typeof node.asset === "string" && NP_ASSET_RE.test(node.asset) && !node.asset.includes("..")) {
+                    const prev = maps.nameplates.get(node.asset);
+                    const nm = String(node.label || nextProd || nextCat || node.asset).slice(0, 64);
+                    if (!prev || prev.category === "In Discord") {
+                        maps.nameplates.set(node.asset, {
+                            asset: node.asset,
+                            skuId: /^\d+$/.test(nextSku) ? nextSku : (prev ? prev.skuId : "0"),
+                            palette: String(node.palette || (prev && prev.palette) || "none"),
+                            name: nm,
+                            category: String(nextCat || defaultCat || "Shop").slice(0, 40)
+                        });
+                    }
+                }
+
+                // Type 3: Profile Frame
+                if (cType === 3 && typeof node.asset === "string" && NP_ASSET_RE.test(node.asset) && !node.asset.includes("..")) {
+                    const thumb = absUrl(node.static_image_url || node.animated_image_url || node.thumbnailPreviewSrc || node.asset);
+                    maps.frames.set(node.asset, {
+                        asset: node.asset,
+                        skuId: /^\d+$/.test(nextSku) ? nextSku : "0",
+                        name: String(node.label || nextProd || node.asset).slice(0, 64),
+                        thumbnail: thumb,
+                        category: String(nextCat || defaultCat || "Shop").slice(0, 40)
+                    });
+                }
+
+                // Type 0: Avatar Decoration
+                const isExplicitDeco = cType === 0;
+                const isImplicitDeco = cType === undefined && typeof node.asset === "string" && typeof node.label === "string" && !node.effects && !node.palette && !/nameplate/i.test(node.asset);
                 if ((isExplicitDeco || isImplicitDeco) && typeof node.asset === "string" && DECO_ASSET_RE.test(node.asset)) {
                     const name = String(node.label || nextProd || nextCat || node.asset).slice(0, 64);
-                    const prev = outMap.get(node.asset);
+                    const prev = maps.decorations.get(node.asset);
                     if (!prev || prev.category === "In Discord") {
-                        outMap.set(node.asset, {
+                        maps.decorations.set(node.asset, {
                             asset: node.asset,
                             skuId: /^\d+$/.test(nextSku) ? nextSku : (prev ? prev.skuId : "0"),
                             name,
@@ -602,41 +778,53 @@ const bcpCheckPending = new Map();
             walk(root, defaultCat || "Shop", "", "", 0);
         };
 
-        const harvestLocalDecorations = outMap => {
+        const harvestLocalCollectibles = maps => {
             try {
                 for (const sn of api.stores.names()) {
-                    if (/collectible|shop|decor|storefront|purchase/i.test(sn)) {
+                    if (/collectible|shop|decor|storefront|purchase|effect|nameplate/i.test(sn)) {
                         const st = api.stores.get(sn);
                         if (!st) continue;
-                        try { collectIntoMap(st, outMap, "Shop"); } catch { }
-                        try { if (typeof st.getCategories === "function") collectIntoMap(st.getCategories(), outMap, "Shop"); } catch { }
-                        try { if (typeof st.getProducts === "function") collectIntoMap(st.getProducts(), outMap, "Shop"); } catch { }
+                        try { collectIntoCatalog(st, maps, "Shop"); } catch { }
+                        try { if (typeof st.getCategories === "function") collectIntoCatalog(st.getCategories(), maps, "Shop"); } catch { }
+                        try { if (typeof st.getProducts === "function") collectIntoCatalog(st.getProducts(), maps, "Shop"); } catch { }
+                        try { if (typeof st.getProfileEffects === "function") collectIntoCatalog(st.getProfileEffects(), maps, "Profile Effects"); } catch { }
                     }
                 }
             } catch { }
             try {
                 const US = api.stores.get("UserStore");
                 const users = US && US.getUsers && US.getUsers();
-                if (users && typeof users === "object") collectIntoMap(Object.values(users), outMap, "In Discord");
+                if (users && typeof users === "object") collectIntoCatalog(Object.values(users), maps, "In Discord");
             } catch { }
         };
 
-        let decoFetchInFlight = null;
-        const extractDiscordDecorations = async (force = false) => {
-            const cached = loadCachedDecos();
-            const map = new Map();
-            for (const it of cached.items) if (it && it.asset && DECO_ASSET_RE.test(it.asset)) map.set(it.asset, it);
-            harvestLocalDecorations(map);
+        let catFetchInFlight = null;
+        const extractDiscordCollectibles = async (force = false) => {
+            const cached = loadCachedCatalog();
+            const maps = { decorations: new Map(), effects: new Map(), nameplates: new Map(), frames: new Map() };
+            for (const it of cached.decorations) if (it && it.asset && DECO_ASSET_RE.test(it.asset)) maps.decorations.set(it.asset, it);
+            for (const it of cached.effects) if (it && it.skuId) maps.effects.set(it.skuId, it);
+            for (const it of cached.nameplates) if (it && it.asset) maps.nameplates.set(it.asset, it);
+            for (const it of cached.frames) if (it && it.asset) maps.frames.set(it.asset, it);
+            harvestLocalCollectibles(maps);
 
-            const stale = !cached.at || Date.now() - cached.at > 6 * 3600 * 1000 || map.size < 20;
+            const stale = !cached.at || Date.now() - cached.at > 6 * 3600 * 1000
+                || maps.decorations.size < 20 || (maps.nameplates.size === 0 && maps.effects.size === 0);
             if (!force && !stale) {
-                const list = [...map.values()];
-                if (list.length > cached.items.length) saveCachedDecos(list);
-                return list;
+                const out = {
+                    decorations: [...maps.decorations.values()],
+                    effects: [...maps.effects.values()],
+                    nameplates: [...maps.nameplates.values()],
+                    frames: [...maps.frames.values()]
+                };
+                if (out.decorations.length > cached.decorations.length || out.nameplates.length > cached.nameplates.length || out.effects.length > cached.effects.length) {
+                    saveCachedCatalog(out);
+                }
+                return out;
             }
-            if (decoFetchInFlight) return decoFetchInFlight;
+            if (catFetchInFlight) return catFetchInFlight;
 
-            decoFetchInFlight = (async () => {
+            catFetchInFlight = (async () => {
                 let RestAPI = null;
                 try {
                     RestAPI = api.webpack.find(o => o && typeof o.get === "function" && typeof o.post === "function" && typeof o.patch === "function" && typeof o.del === "function");
@@ -660,27 +848,36 @@ const bcpCheckPending = new Map();
                 };
 
                 const payloads = await Promise.all([
-                    fetchEp("/collectibles-categories", { include_bundles: "true", variants_return_style: "1" }),
+                    fetchEp("/collectibles-categories", { include_bundles: "true", include_dynamic_blocks: "true", variants_return_style: "1" }),
                     fetchEp("/collectibles-categories/v2", { include_bundles: "true" }),
+                    fetchEp("/user-profile-effects", null),
                     fetchEp("/users/@me/collectibles-purchases", null)
                 ]);
-                for (const body of payloads) {
-                    if (body) collectIntoMap(body, map, "Shop");
+                for (let i = 0; i < payloads.length; i++) {
+                    if (payloads[i]) collectIntoCatalog(payloads[i], maps, i === 2 ? "Profile Effects" : "Shop");
                 }
-                const list = [...map.values()];
-                saveCachedDecos(list);
-                return list;
-            })().finally(() => { decoFetchInFlight = null; });
+                const out = {
+                    decorations: [...maps.decorations.values()],
+                    effects: [...maps.effects.values()],
+                    nameplates: [...maps.nameplates.values()],
+                    frames: [...maps.frames.values()]
+                };
+                saveCachedCatalog(out);
+                return out;
+            })().finally(() => { catFetchInFlight = null; });
 
-            return decoFetchInFlight;
+            return catFetchInFlight;
         };
 
-        // ---------- UserStore username, displayName & avatar decoration injection ----------
+        // ---------- UserStore & UserProfileStore cosmetics injection (client-sided + synced) ----------
         const origUserMap = new WeakMap();
+        const origProfMap = new WeakMap();
         const overrodeHandle = new WeakSet();
         const overrodeGlobal = new WeakSet();
         const touchedUsers = new Set();
+        const touchedProfs = new Set();
         let decoUserPatched = false;
+        let profStorePatched = false;
 
         const setUserProp = (u, k, val) => {
             if (u[k] === val) return false;
@@ -694,7 +891,8 @@ const bcpCheckPending = new Map();
                 origUserMap.set(u, {
                     username: u.username,
                     globalName: u.globalName,
-                    avatarDecorationData: u.avatarDecorationData === undefined ? null : u.avatarDecorationData
+                    avatarDecorationData: u.avatarDecorationData === undefined ? null : u.avatarDecorationData,
+                    collectibles: u.collectibles && typeof u.collectibles === "object" ? Object.assign({}, u.collectibles) : (u.collectibles === undefined ? undefined : null)
                 });
             }
             return origUserMap.get(u);
@@ -745,14 +943,102 @@ const bcpCheckPending = new Map();
             const sameDeco = (!curDeco && !wantDeco) || (curDeco && wantDeco && curDeco.asset === wantDeco.asset && String(curDeco.skuId || curDeco.sku_id || "") === String(wantDeco.skuId || ""));
             if (!sameDeco && setUserProp(user, "avatarDecorationData", wantDeco)) changed = true;
 
+            // Nameplate (user.collectibles.nameplate)
+            const np = enabled && p && p.nameplate && p.nameplate.asset ? p.nameplate : null;
+            const curNp = user.collectibles && user.collectibles.nameplate ? user.collectibles.nameplate : null;
+            const origNp = orig.collectibles && orig.collectibles.nameplate ? orig.collectibles.nameplate : null;
+            const wantNp = np ? { skuId: String(np.skuId || "0"), asset: String(np.asset), label: String(np.label || np.name || ""), palette: String(np.palette || "none"), expiresAt: null } : origNp;
+            const sameNp = (!curNp && !wantNp) || (curNp && wantNp && curNp.asset === wantNp.asset && String(curNp.skuId || curNp.sku_id || "") === String(wantNp.skuId || ""));
+            if (!sameNp) {
+                if (np) {
+                    const nextCol = Object.assign({}, orig.collectibles || {}, { nameplate: wantNp });
+                    if (setUserProp(user, "collectibles", nextCol)) changed = true;
+                } else {
+                    const restoreCol = orig.collectibles === undefined ? undefined : (orig.collectibles ? Object.assign({}, orig.collectibles) : null);
+                    if (setUserProp(user, "collectibles", restoreCol)) changed = true;
+                }
+            }
+
+            return changed;
+        };
+
+        const syncProfileCosmetics = (profObj, uid, profiles, enabled) => {
+            if (!profObj || typeof profObj !== "object" || !uid) return false;
+            if (!origProfMap.has(profObj)) {
+                origProfMap.set(profObj, {
+                    profileEffect: profObj.profileEffect === undefined ? undefined : profObj.profileEffect,
+                    profileEffectId: profObj.profileEffectId === undefined ? undefined : profObj.profileEffectId,
+                    profileFrame: profObj.profileFrame === undefined ? undefined : profObj.profileFrame,
+                    themeColors: Array.isArray(profObj.themeColors) ? profObj.themeColors.slice() : profObj.themeColors,
+                    premiumType: profObj.premiumType
+                });
+            }
+            touchedProfs.add(profObj);
+            const orig = origProfMap.get(profObj);
+            const p = enabled ? profiles[String(uid)] : null;
+            let changed = false;
+
+            // Profile Effect
+            const pe = p && p.profileEffect && p.profileEffect.skuId ? p.profileEffect : null;
+            const wantPe = pe ? { skuId: String(pe.skuId), expiresAt: null } : orig.profileEffect;
+            const wantPeId = pe ? String(pe.skuId) : orig.profileEffectId;
+            if ((profObj.profileEffect && profObj.profileEffect.skuId) !== (wantPe && wantPe.skuId)) {
+                if (setUserProp(profObj, "profileEffect", wantPe)) changed = true;
+            }
+            if (profObj.profileEffectId !== wantPeId) {
+                if (setUserProp(profObj, "profileEffectId", wantPeId)) changed = true;
+            }
+
+            // Profile Frame (type 3)
+            const pf = p && p.profileFrame && p.profileFrame.skuId ? p.profileFrame : null;
+            const wantPf = pf ? { skuId: String(pf.skuId), asset: String(pf.asset || ""), expiresAt: null } : orig.profileFrame;
+            if ((profObj.profileFrame && profObj.profileFrame.skuId) !== (wantPf && wantPf.skuId)) {
+                if (setUserProp(profObj, "profileFrame", wantPf)) changed = true;
+            }
+
+            // Profile Theme Background Colors (themeColors: [c0, c1])
+            const tc = p && Array.isArray(p.themeColors) && p.themeColors.length === 2 ? p.themeColors : null;
+            const wantTc = tc ? tc.slice(0, 2) : (Array.isArray(orig.themeColors) ? orig.themeColors.slice() : orig.themeColors);
+            const curTc = profObj.themeColors;
+            const sameTc = (!curTc && !wantTc) || (Array.isArray(curTc) && Array.isArray(wantTc) && curTc[0] === wantTc[0] && curTc[1] === wantTc[1]);
+            if (!sameTc) {
+                if (setUserProp(profObj, "themeColors", wantTc)) changed = true;
+            }
+            const wantPrem = tc ? 2 : orig.premiumType;
+            if (profObj.premiumType !== wantPrem) {
+                if (setUserProp(profObj, "premiumType", wantPrem)) changed = true;
+            }
+
             return changed;
         };
 
         const applyAllDecorations = (restoreOnly = false) => {
             let US = null;
+            let UPS = null;
             try {
                 US = api.stores.get("UserStore") || api.webpack.findByProps(["getCurrentUser", "getUser"], "getCurrentUser");
+                UPS = api.stores.get("UserProfileStore") || api.webpack.findByProps(["getUserProfile"], "getUserProfile");
             } catch { }
+            const enabled = restoreOnly ? null : (api.settings.get("unlockDecorations", true) !== false);
+            const profiles = restoreOnly ? {} : getAllProfiles();
+
+            if (UPS && !profStorePatched && !restoreOnly) {
+                profStorePatched = true;
+                for (const fnName of ["getUserProfile", "getGuildMemberProfile"]) {
+                    if (typeof UPS[fnName] === "function") {
+                        api.patch(UPS, fnName, orig => function (...a) {
+                            const res = orig.apply(this, a);
+                            const uid = (res && res.userId) || (typeof a[0] === "string" ? a[0] : (typeof a[1] === "string" ? a[1] : null));
+                            if (res && uid) {
+                                const on = api.settings.get("unlockDecorations", true) !== false;
+                                syncProfileCosmetics(res, uid, getAllProfiles(), on);
+                            }
+                            return res;
+                        });
+                    }
+                }
+            }
+
             if (!US) return;
             if (!decoUserPatched && !restoreOnly) {
                 decoUserPatched = true;
@@ -761,21 +1047,25 @@ const bcpCheckPending = new Map();
                         api.patch(US, fnName, orig => function (...a) {
                             const res = orig.apply(this, a);
                             if (res && res.id) {
-                                const enabled = api.settings.get("unlockDecorations", true) !== false;
-                                syncUserDeco(res, getAllProfiles(), enabled);
+                                const on = api.settings.get("unlockDecorations", true) !== false;
+                                syncUserDeco(res, getAllProfiles(), on);
                             }
                             return res;
                         });
                     }
                 }
             }
-            const enabled = restoreOnly ? null : (api.settings.get("unlockDecorations", true) !== false);
-            const profiles = restoreOnly ? {} : getAllProfiles();
             let changed = false;
+            let profChanged = false;
             try {
                 const users = US.getUsers && US.getUsers();
                 if (users && typeof users === "object") {
-                    for (const u of Object.values(users)) if (syncUserDeco(u, profiles, enabled)) changed = true;
+                    for (const u of Object.values(users)) {
+                        if (syncUserDeco(u, profiles, enabled)) changed = true;
+                        if (UPS && UPS.getUserProfile && u && u.id) {
+                            try { if (syncProfileCosmetics(UPS.getUserProfile(u.id), u.id, profiles, !!enabled)) profChanged = true; } catch { }
+                        }
+                    }
                 }
                 const cur = US.getCurrentUser && US.getCurrentUser();
                 if (cur && syncUserDeco(cur, profiles, enabled)) changed = true;
@@ -783,8 +1073,14 @@ const bcpCheckPending = new Map();
             for (const u of touchedUsers) {
                 if (syncUserDeco(u, profiles, enabled)) changed = true;
             }
+            for (const pr of touchedProfs) {
+                if (pr && pr.userId && syncProfileCosmetics(pr, pr.userId, profiles, !!enabled)) profChanged = true;
+            }
             if (changed && typeof US.emitChange === "function") {
                 try { US.emitChange(); } catch { }
+            }
+            if ((changed || profChanged) && UPS && typeof UPS.emitChange === "function") {
+                try { UPS.emitChange(); } catch { }
             }
         };
 
@@ -795,6 +1091,11 @@ const bcpCheckPending = new Map();
             let draftHandle = loc.handle || "";
             let draftDisplay = loc.displayName || "";
             let draftDeco = loc.decoration || null;
+            let draftNp = loc.nameplate || null;
+            let draftEff = loc.profileEffect || null;
+            let draftFrame = loc.profileFrame || null;
+            let draftTheme = loc.themeColors || null;
+
             const me = myId();
             const liveMe = me && getAllProfiles()[me];
             if (liveMe) {
@@ -802,6 +1103,10 @@ const bcpCheckPending = new Map();
                 draftDisplay = liveMe.displayName !== undefined ? liveMe.displayName : draftDisplay;
                 if (Array.isArray(liveMe.badges) && liveMe.badges.length) draftBadges = normBadges(liveMe.badges);
                 if (liveMe.decoration && liveMe.decoration.asset) draftDeco = liveMe.decoration;
+                if (liveMe.nameplate && liveMe.nameplate.asset) draftNp = liveMe.nameplate;
+                if (liveMe.profileEffect && liveMe.profileEffect.skuId) draftEff = liveMe.profileEffect;
+                if (liveMe.profileFrame && liveMe.profileFrame.asset) draftFrame = liveMe.profileFrame;
+                if (Array.isArray(liveMe.themeColors) && liveMe.themeColors.length === 2) draftTheme = liveMe.themeColors;
             }
 
             let curAvatarUrl = "";
@@ -821,7 +1126,7 @@ const bcpCheckPending = new Map();
             if (!curAvatarUrl) curAvatarUrl = "https://cdn.discordapp.com/embed/avatars/0.png";
 
             const card = h("div", { class: "bcp-ed-card" });
-            const status = h("div", { class: "bcp-ed-status" }, "Claim a 1–24 char unique @username (e.g. x). Display Name stays Discord's unless set.");
+            const status = h("div", { class: "bcp-ed-status" }, "Claim a 1–24 char unique @username and unlock all Discord decorations, effects, nameplates & themes free.");
             const setStatus = (msg, cls) => {
                 status.textContent = msg;
                 status.className = "bcp-ed-status" + (cls ? " " + cls : "");
@@ -840,13 +1145,13 @@ const bcpCheckPending = new Map();
             const previewBar = h("div", { class: "bcp-ed-preview" },
                 h("div", { class: "bcp-ed-pv-user" }, pvAvWrap,
                     h("div", { style: "display:flex;flex-direction:column;gap:2px;min-width:0" },
-                        h("div", { style: "display:flex;align-items:center;gap:6px" }, pvDisplay, pvCount),
+                        h("div", { style: "display:flex;align-items:center;gap:6px;flex-wrap:wrap" }, pvDisplay, pvCount),
                         pvAt
                     )
                 ),
                 pvBadges
             );
-            const hoverNote = h("div", { class: "bcp-ed-hover" }, "Hover any badge or decoration to preview; click Save & Apply to sync.");
+            const hoverNote = h("div", { class: "bcp-ed-hover" }, "Hover any item to preview; click Save & Apply to sync with Skycord.");
 
             const updatePreview = () => {
                 const cleanU = draftHandle.trim().replace(/^@+/, "");
@@ -855,7 +1160,20 @@ const bcpCheckPending = new Map();
                 pvDisplay.textContent = effectiveD;
                 pvDisplay.className = "bcp-ed-pv-at";
                 pvAt.textContent = "@" + (cleanU || curDiscordUser || "username");
-                pvCount.textContent = draftBadges.length + " badges" + (draftDeco ? " · Frame" : "");
+
+                const tags = [draftBadges.length + " badges"];
+                if (draftDeco) tags.push("Frame");
+                if (draftEff) tags.push("Effect");
+                if (draftNp) tags.push("Nameplate");
+                if (draftTheme) tags.push("Theme");
+                pvCount.textContent = tags.join(" · ");
+
+                if (draftTheme && draftTheme.length === 2) {
+                    previewBar.style.background = `linear-gradient(110deg, ${hexStr(draftTheme[0])}cc, ${hexStr(draftTheme[1])}88)`;
+                } else {
+                    previewBar.style.background = "";
+                }
+
                 if (draftDeco && draftDeco.asset) {
                     pvDecoImg.src = decoUrl(draftDeco.asset, true);
                     pvDecoImg.style.display = "block";
@@ -921,7 +1239,7 @@ const bcpCheckPending = new Map();
                 }, 280);
             });
 
-            // ---- Tab 1: Profile & Badges ----
+            // ---- Section 1: Badges ----
             const sectionsHost = h("div");
             const renderSections = () => {
                 updatePreview();
@@ -936,12 +1254,8 @@ const bcpCheckPending = new Map();
                         img.alt = b.name;
                         img.draggable = false;
                         btn.append(img);
-                        btn.addEventListener("mouseenter", () => {
-                            hoverNote.textContent = b.name + (active ? " · Equipped" : " · Click to equip");
-                        });
-                        btn.addEventListener("mouseleave", () => {
-                            hoverNote.textContent = "Hover any badge or decoration to preview; click Save & Apply to sync.";
-                        });
+                        btn.addEventListener("mouseenter", () => { hoverNote.textContent = b.name + (active ? " · Equipped" : " · Click to equip"); });
+                        btn.addEventListener("mouseleave", () => { hoverNote.textContent = "Hover any item to preview; click Save & Apply to sync with Skycord."; });
                         btn.addEventListener("click", () => {
                             const idx = draftBadges.indexOf(b.id);
                             if (idx >= 0) draftBadges.splice(idx, 1);
@@ -961,45 +1275,74 @@ const bcpCheckPending = new Map();
             };
             renderSections();
 
-            // ---- Tab 2: Discord Avatar Decorations (Free Unlock + Live Extraction) ----
-            let decoList = loadCachedDecos().items.slice();
-            let decoQuery = "";
-            let decoCat = "All";
+            // Shared catalog state across collectible tabs
+            let cat = loadCachedCatalog();
+            const buildFilterBrowser = opts => {
+                let q = "";
+                let activeCat = "All";
+                const search = h("input", { class: "bcp-ed-in", type: "text", placeholder: opts.placeholder });
+                search.addEventListener("keydown", e => e.stopPropagation());
+                const refreshBtn = h("button", { type: "button", class: "bcp-ed-btn ghost" }, "Extract from Discord");
+                const removeBtn = h("button", { type: "button", class: "bcp-ed-btn ghost" }, "Remove");
+                const catsRow = h("div", { class: "bcp-deco-cats" });
+                const grid = h("div", { class: opts.gridClass });
 
-            const decoSearch = h("input", { class: "bcp-ed-in", type: "text", placeholder: "Search Discord decorations...", value: "" });
-            decoSearch.addEventListener("keydown", e => e.stopPropagation());
-            const decoRefreshBtn = h("button", { type: "button", class: "bcp-ed-btn ghost" }, "Extract from Discord");
-            const decoRemoveBtn = h("button", { type: "button", class: "bcp-ed-btn ghost" }, "Remove");
-            const decoCatsRow = h("div", { class: "bcp-deco-cats" });
-            const decoGrid = h("div", { class: "bcp-deco-grid" });
+                const render = () => {
+                    updatePreview();
+                    const list = opts.getList();
+                    const categories = ["All", ...new Set(list.map(x => x.category).filter(Boolean))];
+                    if (!categories.includes(activeCat)) activeCat = "All";
+                    catsRow.replaceChildren(...categories.map(c => {
+                        const b = h("button", { type: "button", class: "bcp-deco-cat" + (activeCat === c ? " on" : "") }, c);
+                        b.addEventListener("click", () => { activeCat = c; render(); });
+                        return b;
+                    }));
+                    const ql = q.trim().toLowerCase();
+                    const filtered = list.filter(item => {
+                        if (activeCat !== "All" && item.category !== activeCat) return false;
+                        if (ql && !String(item.name || "").toLowerCase().includes(ql) && !String(item.category || "").toLowerCase().includes(ql)) return false;
+                        return true;
+                    });
+                    if (!filtered.length) {
+                        grid.replaceChildren(h("div", { class: "bcp-deco-empty", style: "grid-column:1/-1" },
+                            list.length ? "No items match your search." : opts.emptyText
+                        ));
+                        return;
+                    }
+                    grid.replaceChildren(...filtered.slice(0, 240).map(item => opts.renderTile(item, render)));
+                };
 
-            const renderDecos = () => {
-                updatePreview();
-                const cats = ["All", ...new Set(decoList.map(d => d.category).filter(Boolean))];
-                if (!cats.includes(decoCat)) decoCat = "All";
-                decoCatsRow.replaceChildren(...cats.map(c => {
-                    const b = h("button", { type: "button", class: "bcp-deco-cat" + (decoCat === c ? " on" : "") }, c);
-                    b.addEventListener("click", () => { decoCat = c; renderDecos(); });
-                    return b;
-                }));
-
-                const q = decoQuery.trim().toLowerCase();
-                const filtered = decoList.filter(d => {
-                    if (decoCat !== "All" && d.category !== decoCat) return false;
-                    if (q && !String(d.name || "").toLowerCase().includes(q) && !String(d.category || "").toLowerCase().includes(q)) return false;
-                    return true;
+                search.addEventListener("input", () => { q = search.value; render(); });
+                removeBtn.addEventListener("click", () => { opts.onRemove(); render(); });
+                refreshBtn.addEventListener("click", async () => {
+                    refreshBtn.disabled = true;
+                    refreshBtn.textContent = "Extracting...";
+                    setStatus("Extracting all Discord Shop collectibles (frames, effects, nameplates)...", "");
+                    cat = await extractDiscordCollectibles(true);
+                    syncTabCounts();
+                    refreshBtn.disabled = false;
+                    refreshBtn.textContent = "Extract from Discord";
+                    const total = cat.decorations.length + cat.effects.length + cat.nameplates.length + cat.frames.length;
+                    setStatus(total ? `Unlocked ${cat.decorations.length} frames, ${cat.effects.length} effects & ${cat.nameplates.length} nameplates free!` : "Open Discord Shop once, then click Extract again.", total ? "ok" : "bad");
+                    render();
                 });
 
-                if (!filtered.length) {
-                    decoGrid.replaceChildren(h("div", { class: "bcp-deco-empty", style: "grid-column:1/-1" },
-                        decoList.length
-                            ? "No decorations match your search."
-                            : 'Click "Extract from Discord" above to load all official Discord avatar decorations for free.'
-                    ));
-                    return;
-                }
+                const pane = h("div", { style: "display:none" },
+                    h("div", { class: "bcp-deco-bar" }, search, refreshBtn, removeBtn),
+                    catsRow,
+                    grid
+                );
+                return { pane, render };
+            };
 
-                decoGrid.replaceChildren(...filtered.slice(0, 240).map(d => {
+            // ---- Section 2: Avatar Frames (type 0) ----
+            const decoUi = buildFilterBrowser({
+                placeholder: "Search avatar frames...",
+                emptyText: 'Click "Extract from Discord" above to load all Avatar Frames free.',
+                gridClass: "bcp-deco-grid",
+                getList: () => cat.decorations || [],
+                onRemove: () => { draftDeco = null; },
+                renderTile: (d, rerender) => {
                     const active = !!(draftDeco && draftDeco.asset === d.asset);
                     const btn = h("button", { type: "button", class: "bcp-deco-tile" + (active ? " on" : ""), title: `${d.name} (${d.category})` });
                     const av = document.createElement("img");
@@ -1018,67 +1361,231 @@ const bcpCheckPending = new Map();
                     });
                     btn.addEventListener("mouseleave", () => {
                         if (!(draftDeco && draftDeco.asset === d.asset)) fg.src = decoUrl(d.asset, false);
-                        hoverNote.textContent = "Hover any badge or decoration to preview; click Save & Apply to sync.";
+                        hoverNote.textContent = "Hover any item to preview; click Save & Apply to sync.";
                     });
                     btn.addEventListener("click", () => {
                         draftDeco = active ? null : { asset: d.asset, skuId: d.skuId || "0", name: d.name || "" };
-                        renderDecos();
+                        rerender();
                     });
                     return btn;
-                }));
-            };
-
-            decoSearch.addEventListener("input", () => { decoQuery = decoSearch.value; renderDecos(); });
-            decoRemoveBtn.addEventListener("click", () => { draftDeco = null; renderDecos(); });
-            decoRefreshBtn.addEventListener("click", async () => {
-                decoRefreshBtn.disabled = true;
-                decoRefreshBtn.textContent = "Extracting...";
-                setStatus("Extracting decorations from Discord store & shop API...", "");
-                const list = await extractDiscordDecorations(true);
-                decoList = list;
-                decoRefreshBtn.disabled = false;
-                decoRefreshBtn.textContent = "Extract from Discord";
-                setStatus(list.length ? `Unlocked ${list.length} Discord decorations (free)!` : "Open Discord Shop once, then click Extract again.", list.length ? "ok" : "bad");
-                renderDecos();
+                }
             });
 
-            const decoPane = h("div", { style: "display:none" },
-                h("div", { class: "bcp-deco-bar" }, decoSearch, decoRefreshBtn, decoRemoveBtn),
-                decoCatsRow,
-                decoGrid
+            // ---- Section 3: Profile Effects (type 1) ----
+            const fxUi = buildFilterBrowser({
+                placeholder: "Search profile effects...",
+                emptyText: 'Click "Extract from Discord" to load all Profile Effects free.',
+                gridClass: "bcp-fx-grid",
+                getList: () => cat.effects || [],
+                onRemove: () => { draftEff = null; },
+                renderTile: (ef, rerender) => {
+                    const active = !!(draftEff && String(draftEff.skuId) === String(ef.skuId));
+                    const btn = h("button", { type: "button", class: "bcp-fx-tile" + (active ? " on" : ""), title: `${ef.name} (${ef.category})` });
+                    const img = document.createElement("img");
+                    img.className = "bcp-fx-img";
+                    img.loading = "lazy";
+                    img.src = active ? ef.thumbnail : (ef.staticSrc || ef.thumbnail);
+                    img.alt = ef.name;
+                    const lbl = h("div", { class: "bcp-fx-lbl" }, ef.name);
+                    btn.append(img, lbl);
+                    btn.addEventListener("mouseenter", () => {
+                        img.src = ef.thumbnail;
+                        hoverNote.textContent = `${ef.name} (${ef.category}) · ${active ? "Equipped" : "Free · Click to equip"}`;
+                    });
+                    btn.addEventListener("mouseleave", () => {
+                        if (!(draftEff && String(draftEff.skuId) === String(ef.skuId))) img.src = ef.staticSrc || ef.thumbnail;
+                        hoverNote.textContent = "Hover any item to preview; click Save & Apply to sync.";
+                    });
+                    btn.addEventListener("click", () => {
+                        draftEff = active ? null : { skuId: String(ef.skuId), id: String(ef.id || ef.skuId), name: ef.name || "" };
+                        rerender();
+                    });
+                    return btn;
+                }
+            });
+
+            // ---- Section 4: Nameplates (type 2) ----
+            const npUi = buildFilterBrowser({
+                placeholder: "Search nameplates...",
+                emptyText: 'Click "Extract from Discord" to load all Discord Nameplates free.',
+                gridClass: "bcp-np-grid",
+                getList: () => cat.nameplates || [],
+                onRemove: () => { draftNp = null; },
+                renderTile: (np, rerender) => {
+                    const active = !!(draftNp && draftNp.asset === np.asset);
+                    const tint = PALETTE_COLOR[np.palette] || "#2b2d31";
+                    const btn = h("button", {
+                        type: "button",
+                        class: "bcp-np-tile" + (active ? " on" : ""),
+                        title: `${np.name} (${np.category})`,
+                        style: `background:linear-gradient(95deg,rgba(20,22,28,.9),${tint}55)`
+                    });
+                    const bgImg = document.createElement("img");
+                    bgImg.className = "bcp-np-bg";
+                    bgImg.loading = "lazy";
+                    bgImg.src = npStaticUrl(np.asset);
+                    bgImg.alt = "";
+                    bgImg.onerror = () => { bgImg.style.display = "none"; };
+                    let vid = null;
+                    const av = document.createElement("img");
+                    av.className = "bcp-np-av";
+                    av.src = curAvatarUrl;
+                    av.alt = "";
+                    const lbl = h("span", { class: "bcp-np-name" }, np.name);
+                    btn.append(bgImg, av, lbl);
+                    btn.addEventListener("mouseenter", () => {
+                        hoverNote.textContent = `${np.name} (${np.category}) · ${active ? "Equipped" : "Free · Click to equip"}`;
+                        if (!vid) {
+                            vid = document.createElement("video");
+                            vid.className = "bcp-np-bg";
+                            vid.src = npWebmUrl(np.asset);
+                            vid.autoplay = true;
+                            vid.loop = true;
+                            vid.muted = true;
+                            vid.playsInline = true;
+                            vid.onerror = () => { if (vid) { vid.remove(); vid = null; } };
+                            btn.prepend(vid);
+                        }
+                    });
+                    btn.addEventListener("mouseleave", () => {
+                        if (vid && !(draftNp && draftNp.asset === np.asset)) { vid.remove(); vid = null; }
+                        hoverNote.textContent = "Hover any item to preview; click Save & Apply to sync.";
+                    });
+                    btn.addEventListener("click", () => {
+                        draftNp = active ? null : { asset: np.asset, skuId: np.skuId || "0", palette: np.palette || "none", label: np.name || "" };
+                        rerender();
+                    });
+                    return btn;
+                }
+            });
+
+            // ---- Section 5: Profile Themes & Backgrounds (themeColors + type 3 frames) ----
+            const themePane = h("div", { style: "display:none" });
+            const primaryIn = h("input", { type: "color", value: hexStr(draftTheme ? draftTheme[0] : 0x1e2230) });
+            const accentIn = h("input", { type: "color", value: hexStr(draftTheme ? draftTheme[1] : 0x5865f2) });
+            const presetsHost = h("div", { class: "bcp-th-presets" });
+            const framesHost = h("div", { class: "bcp-fx-grid", style: "margin-top:6px" });
+            const framesSec = h("div", { class: "bcp-ed-sec", style: "display:none" },
+                h("div", { class: "bcp-ed-sec-h" }, h("span", null, "Profile Frames (Shop)"), h("span", null, "Free")),
+                framesHost
             );
+            const renderThemes = () => {
+                updatePreview();
+                if (draftTheme && draftTheme.length === 2) {
+                    primaryIn.value = hexStr(draftTheme[0]);
+                    accentIn.value = hexStr(draftTheme[1]);
+                }
+                presetsHost.replaceChildren(...THEME_PRESETS.map(tp => {
+                    const active = !!(draftTheme && draftTheme[0] === tp.colors[0] && draftTheme[1] === tp.colors[1]);
+                    const chip = h("button", { type: "button", class: "bcp-th-chip" + (active ? " on" : "") },
+                        h("span", { class: "bcp-th-sw", style: `background:linear-gradient(135deg,${hexStr(tp.colors[0])},${hexStr(tp.colors[1])})` }),
+                        tp.name
+                    );
+                    chip.addEventListener("click", () => {
+                        draftTheme = active ? null : tp.colors.slice();
+                        renderThemes();
+                    });
+                    return chip;
+                }));
+                const framesList = cat.frames || [];
+                framesSec.style.display = framesList.length ? "" : "none";
+                if (framesList.length) {
+                    framesHost.replaceChildren(...framesList.map(fr => {
+                        const active = !!(draftFrame && fr.asset === draftFrame.asset);
+                        const btn = h("button", { type: "button", class: "bcp-fx-tile" + (active ? " on" : ""), title: fr.name });
+                        const img = document.createElement("img");
+                        img.className = "bcp-fx-img";
+                        img.src = fr.thumbnail;
+                        img.alt = fr.name;
+                        btn.append(img, h("div", { class: "bcp-fx-lbl" }, fr.name));
+                        btn.addEventListener("click", () => {
+                            draftFrame = active ? null : { asset: fr.asset, skuId: fr.skuId || "0", name: fr.name || "" };
+                            renderThemes();
+                        });
+                        return btn;
+                    }));
+                }
+            };
+            const applyPick = () => {
+                draftTheme = [hexInt(primaryIn.value), hexInt(accentIn.value)];
+                renderThemes();
+            };
+            primaryIn.addEventListener("input", applyPick);
+            accentIn.addEventListener("input", applyPick);
+            const clearThemeBtn = h("button", { type: "button", class: "bcp-ed-btn ghost" }, "Reset Theme");
+            clearThemeBtn.addEventListener("click", () => { draftTheme = null; draftFrame = null; renderThemes(); });
+
+            themePane.append(
+                h("div", { class: "bcp-ed-sec" },
+                    h("div", { class: "bcp-ed-sec-h" }, h("span", null, "Profile Background Presets"), h("span", null, "Nitro Free")),
+                    presetsHost
+                ),
+                h("div", { class: "bcp-th-pick-row" },
+                    h("label", { class: "bcp-th-lbl" }, "Primary", primaryIn),
+                    h("label", { class: "bcp-th-lbl" }, "Accent", accentIn),
+                    clearThemeBtn
+                ),
+                framesSec
+            );
+
             const badgePane = h("div", null, sectionsHost);
 
             let activeTab = "badges";
-            const tabBadges = h("button", { type: "button", class: "bcp-ed-tab on" }, `Badges (${BADGES.length})`);
-            const tabDecos = h("button", { type: "button", class: "bcp-ed-tab" }, `Decorations (${decoList.length || "Free"})`);
+            const tabBadges = h("button", { type: "button", class: "bcp-ed-tab on" });
+            const tabDecos = h("button", { type: "button", class: "bcp-ed-tab" });
+            const tabFx = h("button", { type: "button", class: "bcp-ed-tab" });
+            const tabNp = h("button", { type: "button", class: "bcp-ed-tab" });
+            const tabTheme = h("button", { type: "button", class: "bcp-ed-tab" });
+
+            const syncTabCounts = () => {
+                tabBadges.textContent = `Badges (${BADGES.length})`;
+                tabDecos.textContent = `Avatar Frames (${(cat.decorations || []).length || "Free"})`;
+                tabFx.textContent = `Profile Effects (${(cat.effects || []).length || "Free"})`;
+                tabNp.textContent = `Nameplates (${(cat.nameplates || []).length || "Free"})`;
+                tabTheme.textContent = `Profile Themes`;
+            };
+            syncTabCounts();
+
             const switchTab = tab => {
                 activeTab = tab;
-                tabBadges.className = "bcp-ed-tab" + (tab === "badges" ? " on" : "");
-                tabDecos.className = "bcp-ed-tab" + (tab === "decos" ? " on" : "");
-                badgePane.style.display = tab === "badges" ? "" : "none";
-                decoPane.style.display = tab === "decos" ? "" : "none";
-                if (tab === "decos") {
-                    renderDecos();
-                    if (!decoList.length) {
-                        extractDiscordDecorations(true).then(list => {
-                            decoList = list;
-                            tabDecos.textContent = `Decorations (${list.length || "Free"})`;
-                            if (activeTab === "decos") renderDecos();
+                const pairs = [
+                    ["badges", tabBadges, badgePane, renderSections],
+                    ["decos", tabDecos, decoUi.pane, decoUi.render],
+                    ["fx", tabFx, fxUi.pane, fxUi.render],
+                    ["np", tabNp, npUi.pane, npUi.render],
+                    ["theme", tabTheme, themePane, renderThemes]
+                ];
+                for (const [k, btn, pane, fn] of pairs) {
+                    const on = k === tab;
+                    btn.className = "bcp-ed-tab" + (on ? " on" : "");
+                    pane.style.display = on ? "" : "none";
+                    if (on) fn();
+                }
+                if (tab === "decos" || tab === "fx" || tab === "np") {
+                    const needFetch = !(cat.decorations.length && cat.effects.length && cat.nameplates.length);
+                    if (needFetch) {
+                        extractDiscordCollectibles(true).then(next => {
+                            cat = next;
+                            syncTabCounts();
+                            const cur = pairs.find(p => p[0] === activeTab);
+                            if (cur) cur[3]();
                         });
                     }
                 }
             };
             tabBadges.addEventListener("click", () => switchTab("badges"));
             tabDecos.addEventListener("click", () => switchTab("decos"));
+            tabFx.addEventListener("click", () => switchTab("fx"));
+            tabNp.addEventListener("click", () => switchTab("np"));
+            tabTheme.addEventListener("click", () => switchTab("theme"));
 
-            // Auto-populate decorations silently in background if not cached yet
-            extractDiscordDecorations(false).then(list => {
-                if (list.length !== decoList.length) {
-                    decoList = list;
-                    tabDecos.textContent = `Decorations (${list.length || "Free"})`;
-                    if (activeTab === "decos") renderDecos();
-                }
+            extractDiscordCollectibles(false).then(next => {
+                cat = next;
+                syncTabCounts();
+                if (activeTab === "decos") decoUi.render();
+                else if (activeTab === "fx") fxUi.render();
+                else if (activeTab === "np") npUi.render();
+                else if (activeTab === "theme") renderThemes();
             });
 
             const saveBtn = h("button", { type: "button", class: "bcp-ed-btn" }, "Save & Apply");
@@ -1092,13 +1599,20 @@ const bcpCheckPending = new Map();
                 saveBtn.disabled = true;
                 saveBtn.textContent = "Saving...";
                 const cleanBadges = normBadges(draftBadges);
-                writeLocalSelf({ handle: clean, displayName: cleanDisplay, badges: cleanBadges, decoration: draftDeco });
-                const res = await saveRemoteProfile(clean, cleanBadges, draftDeco);
+                const extras = {
+                    decoration: draftDeco,
+                    nameplate: draftNp,
+                    profileEffect: draftEff,
+                    profileFrame: draftFrame,
+                    themeColors: draftTheme
+                };
+                writeLocalSelf(Object.assign({ handle: clean, displayName: cleanDisplay, badges: cleanBadges }, extras));
+                const res = await saveRemoteProfile(clean, cleanBadges, extras);
                 saveBtn.disabled = false;
                 saveBtn.textContent = "Save & Apply";
 
                 if (res.ok) {
-                    setStatus("Saved! Username, badges & frame synced for Skycord (Display Name local).", "ok");
+                    setStatus("Saved & synced! Everyone using Skycord sees your custom profile.", "ok");
                     applyAllDecorations();
                     scan();
                 } else if (res.status === 404) {
@@ -1106,16 +1620,17 @@ const bcpCheckPending = new Map();
                     if (uid) {
                         window.__beecordRanks = Object.assign({}, window.__beecordRanks);
                         window.__beecordRanks.customProfiles = Object.assign({}, window.__beecordRanks.customProfiles, {
-                            [uid]: {
-                                handle: clean,
-                                ...(cleanDisplay ? { displayName: cleanDisplay } : {}),
-                                badges: cleanBadges.slice(),
-                                ...(draftDeco ? { decoration: draftDeco } : {})
-                            }
+                            [uid]: Object.assign({ handle: clean, badges: cleanBadges.slice() },
+                                cleanDisplay ? { displayName: cleanDisplay } : {},
+                                draftDeco ? { decoration: draftDeco } : {},
+                                draftNp ? { nameplate: draftNp } : {},
+                                draftEff ? { profileEffect: draftEff } : {},
+                                draftFrame ? { profileFrame: draftFrame } : {},
+                                draftTheme ? { themeColors: draftTheme } : {})
                         });
                         window.dispatchEvent(new CustomEvent("beecord-ranks"));
                     }
-                    setStatus("Applied locally. Redeploy server/ranks-worker.js in Cloudflare so all Skycord users see it!", "");
+                    setStatus("Applied locally. Redeploy server/ranks-worker.js in Cloudflare so all Skycord users see everything!", "");
                     applyAllDecorations();
                     scan();
                 } else {
@@ -1133,15 +1648,18 @@ const bcpCheckPending = new Map();
 
             card.append(
                 h("div", { class: "bcp-ed-head" },
-                    h("div", { class: "bcp-ed-title" }, "Skycord Profile", h("span", { class: "bcp-ed-tag" }, "Client-Sided")),
+                    h("div", { class: "bcp-ed-title" }, "Skycord Profile", h("span", { class: "bcp-ed-tag" }, "Free · Synced")),
                     h("div", { style: "display:flex;gap:6px" }, allBtn, clearBtn)
                 ),
                 previewBar,
                 h("div", { class: "bcp-ed-in-row" }, handleIn, displayIn, saveBtn),
                 status,
-                h("div", { class: "bcp-ed-tabs" }, tabBadges, tabDecos),
+                h("div", { class: "bcp-ed-tabs" }, tabBadges, tabDecos, tabFx, tabNp, tabTheme),
                 badgePane,
-                decoPane,
+                decoUi.pane,
+                fxUi.pane,
+                npUi.pane,
+                themePane,
                 hoverNote
             );
             return card;
@@ -1237,9 +1755,17 @@ const bcpCheckPending = new Map();
 
         const loc = readLocalSelf();
         const me = myId();
-        if (me && (loc.handle || loc.badges.length || loc.decoration)) {
+        if (me && (loc.handle || loc.badges.length || loc.decoration || loc.nameplate || loc.profileEffect || loc.profileFrame || loc.themeColors)) {
             const remote = window.__beecordRanks?.customProfiles?.[me];
-            if (!remote) saveRemoteProfile(loc.handle, loc.badges, loc.decoration);
+            if (!remote) {
+                saveRemoteProfile(loc.handle, loc.badges, {
+                    decoration: loc.decoration,
+                    nameplate: loc.nameplate,
+                    profileEffect: loc.profileEffect,
+                    profileFrame: loc.profileFrame,
+                    themeColors: loc.themeColors
+                });
+            }
         }
 
         api.cleanup(() => {
@@ -1259,7 +1785,7 @@ const bcpCheckPending = new Map();
         return [
             note("Customize your unique client-sided Skycord username (1–24 chars), Discord badges, and unlocked Discord avatar decorations (also in Discord Settings → Profiles)."),
             editor,
-            row("Unlock & show Skycord Discord decorations (Free)",
+            row("Unlock & show Skycord Discord cosmetics (Free)",
                 toggle(api.settings.get("unlockDecorations", true) !== false, v => {
                     api.settings.set("unlockDecorations", v);
                     if (refreshCustomProfile) refreshCustomProfile();
