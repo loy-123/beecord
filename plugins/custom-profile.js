@@ -579,6 +579,28 @@ const bcpCheckPending = new Map();
             return null;
         };
 
+        const appendCustomBadges = (row, rawBadges) => {
+            const wantBadges = normBadges(rawBadges);
+            const nativeLabels = new Set();
+            for (const c of row.children) {
+                if (c.hasAttribute("data-bcp-badge") || c.hasAttribute("data-bee")) continue;
+                const lbl = (c.getAttribute("aria-label") || c.getAttribute("title") || c.querySelector("img")?.alt || "").trim().toLowerCase();
+                if (lbl) nativeLabels.add(lbl);
+            }
+            const filtered = wantBadges.filter(id => {
+                const info = BADGE_MAP.get(id);
+                return info && !nativeLabels.has(info.name.toLowerCase());
+            });
+            const sig = filtered.join(",");
+            if (row.getAttribute("data-bcp-sig") === sig) return;
+            row.setAttribute("data-bcp-sig", sig);
+            for (const old of row.querySelectorAll("[data-bcp-badge]")) old.remove();
+            for (const id of filtered) {
+                const node = buildBadgeEl(row, id);
+                if (node) row.append(node);
+            }
+        };
+
         const ensureProfileBadgeRow = (prof, rawBadges) => {
             const wantBadges = normBadges(rawBadges);
             let row = findNativeBadgeRow(prof);
@@ -591,14 +613,7 @@ const bcpCheckPending = new Map();
                 row = prof.querySelector(".bcp-badges-row") || mountFallbackBadgeRow(prof);
             }
             if (!row) return;
-            const sig = wantBadges.join(",");
-            if (row.getAttribute("data-bcp-sig") === sig) return;
-            row.setAttribute("data-bcp-sig", sig);
-            for (const old of row.querySelectorAll("[data-bcp-badge]")) old.remove();
-            for (const id of wantBadges) {
-                const node = buildBadgeEl(row, id);
-                if (node) row.append(node);
-            }
+            appendCustomBadges(row, wantBadges);
             if (row.classList.contains("bcp-badges-row") && !row.children.length) row.remove();
         };
 
@@ -1332,9 +1347,11 @@ const bcpCheckPending = new Map();
             });
 
             // ---- Section 1: Badges ----
+            let syncAll3Btn = () => {};
             const sectionsHost = h("div");
             const renderSections = () => {
                 updatePreview();
+                syncAll3Btn();
                 sectionsHost.replaceChildren(...BADGE_GROUPS.map(groupName => {
                     const items = BADGES.filter(b => b.group === groupName);
                     const equippedInGroup = items.filter(b => draftBadges.includes(b.id)).length;
@@ -1671,6 +1688,36 @@ const bcpCheckPending = new Map();
                 hsBtns.push({ id: hs.id, btn });
                 hsRow.append(btn);
             }
+            const ALL_HS_IDS = ["bravery", "brilliance", "balance"];
+            const all3Btn = h("button", {
+                type: "button",
+                class: "bcp-hs-btn",
+                style: "--hs:#f4ca6c",
+                title: "Equip/remove all 3 HypeSquad Houses (Bravery + Brilliance + Balance) on your profile at the same time (client & Skycord)"
+            }, "All 3 (Skycord)");
+            syncAll3Btn = () => {
+                const allOn = ALL_HS_IDS.every(id => draftBadges.includes(id));
+                all3Btn.classList.toggle("on", allOn);
+                all3Btn.textContent = allOn ? "All 3 Equipped" : "All 3 (Skycord)";
+            };
+            all3Btn.addEventListener("click", () => {
+                const allOn = ALL_HS_IDS.every(id => draftBadges.includes(id));
+                if (allOn) {
+                    for (const id of ALL_HS_IDS) {
+                        const idx = draftBadges.indexOf(id);
+                        if (idx >= 0) draftBadges.splice(idx, 1);
+                    }
+                    setStatus("Removed all 3 HypeSquad House badges from draft — click Save & Apply to sync.", "");
+                } else {
+                    for (const id of ALL_HS_IDS) if (!draftBadges.includes(id)) draftBadges.push(id);
+                    setStatus("Equipped all 3 HypeSquad Houses (Bravery + Brilliance + Balance) — click Save & Apply to sync!", "ok");
+                }
+                syncAll3Btn();
+                renderSections();
+            });
+            syncAll3Btn();
+            hsRow.append(all3Btn);
+
             const leaveHsBtn = h("button", { type: "button", class: "bcp-hs-btn", style: "--hs:#f0757c", title: "Remove official HypeSquad House badge" }, "Leave");
             leaveHsBtn.addEventListener("click", () => applyHouse(0));
             hsBtns.push({ id: -1, btn: leaveHsBtn });
@@ -1682,7 +1729,7 @@ const bcpCheckPending = new Map();
                     h("span", null, "Official HypeSquad Badge (Account)"),
                     hsStateLbl),
                 hsRow,
-                h("div", { class: "bcp-hs-sub" }, "Updates your real Discord account badge via /hypesquad/online (visible to everyone).")
+                h("div", { class: "bcp-hs-sub" }, "Discord's API allows 1 official house at a time (/hypesquad/online). Click All 3 (Skycord) or toggle multiple houses below to display all 3 at once.")
             );
 
             const badgePane = h("div", null, hsBox, sectionsHost);
@@ -1873,15 +1920,7 @@ const bcpCheckPending = new Map();
                     return box ? profileOwnerId(box) : null;
                 })();
                 const p = uid && profiles[uid];
-                const wantBadges = normBadges((p && Array.isArray(p.badges)) ? p.badges : []);
-                const sig = wantBadges.join(",");
-                if (row.getAttribute("data-bcp-sig") === sig) continue;
-                row.setAttribute("data-bcp-sig", sig);
-                for (const old of row.querySelectorAll("[data-bcp-badge]")) old.remove();
-                for (const id of wantBadges) {
-                    const node = buildBadgeEl(row, id);
-                    if (node) row.append(node);
-                }
+                appendCustomBadges(row, (p && Array.isArray(p.badges)) ? p.badges : []);
             }
 
             for (const el of document.querySelectorAll('[id^="chat-messages-"] [class*="username_"]')) {
