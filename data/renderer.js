@@ -1163,18 +1163,26 @@
     #blxstncord-panel .bl-cat-pill.active{background:rgba(var(--ig-accent-rgb),.14);border-color:transparent;color:var(--ig-accent)}
     #blxstncord-panel .bl-cat-count{padding:0 5px;border-radius:var(--ig-r-s);font-size:10px;background:var(--ig-input);border:1px solid var(--ig-input-border);color:var(--ig-secondary)}
     #blxstncord-panel .bl-cat-pill.active .bl-cat-count{background:rgba(var(--ig-accent-rgb),.12);border-color:transparent;color:var(--ig-accent)}
-    #blxstncord-panel .bl-srv-wrap{margin:2px 0 10px;padding:7px 9px;border-radius:var(--ig-r);border:1px solid var(--ig-child-border);background:rgba(13,13,13,.65)}
-    #blxstncord-panel .bl-srv-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
-    #blxstncord-panel .bl-srv-label{font-size:10.5px;font-weight:600;color:var(--ig-subtle);display:flex;align-items:center;gap:6px}
-    #blxstncord-panel .bl-srv-select{height:24px!important;max-width:220px;padding:0 7px!important;font-size:11px!important}
-    #blxstncord-panel .bl-srv-bar{display:flex;flex-wrap:wrap;gap:4px}
-    #blxstncord-panel .bl-srv-pill{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border-radius:var(--ig-r);font:500 11px var(--ig-font);
-        color:var(--ig-feature2);background:transparent;border:1px solid transparent;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
-    #blxstncord-panel .bl-srv-pill:hover{background:rgba(24,24,24,.7);border-color:rgba(38,38,38,.7);color:var(--ig-feature)}
-    #blxstncord-panel .bl-srv-pill.active{background:rgba(var(--ig-accent-rgb),.14);border-color:rgba(var(--ig-accent-rgb),.32);color:var(--ig-accent)}
-    #blxstncord-panel .bl-srv-pill.active .bl-cat-count{background:rgba(var(--ig-accent-rgb),.12);border-color:transparent;color:var(--ig-accent)}
-    #blxstncord-panel .bl-srv-ico{width:14px;height:14px;border-radius:4px;flex:none;object-fit:cover}
-    #blxstncord-panel .bl-srv-txt{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #blxstncord-panel .bl-srv-dd{position:relative;margin-left:auto;flex:none}
+    #blxstncord-panel .bl-srv-btn{display:inline-flex;align-items:center;gap:7px;height:26px;max-width:240px;padding:0 9px;border-radius:var(--ig-r);
+        font:500 11.5px var(--ig-font);color:var(--ig-feature);background:var(--ig-input);border:1px solid var(--ig-input-border);cursor:pointer;
+        transition:border-color .15s,background .15s,color .15s}
+    #blxstncord-panel .bl-srv-btn:hover,#blxstncord-panel .bl-srv-dd.open .bl-srv-btn{background:var(--ig-input-hover);border-color:var(--ig-hover-border);color:var(--ig-bright)}
+    #blxstncord-panel .bl-srv-dd.filtered .bl-srv-btn{border-color:rgba(var(--ig-accent-rgb),.45);background:rgba(var(--ig-accent-rgb),.12);color:var(--ig-accent)}
+    #blxstncord-panel .bl-srv-btn svg.bl-srv-chev{width:14px;height:14px;margin-left:2px;transition:transform .18s ease}
+    #blxstncord-panel .bl-srv-dd.open .bl-srv-btn svg.bl-srv-chev{transform:rotate(180deg)}
+    #blxstncord-panel .bl-srv-menu{position:absolute;top:calc(100% + 5px);right:0;z-index:30;min-width:235px;max-width:300px;max-height:270px;
+        overflow-y:auto;padding:5px;border-radius:var(--ig-r-p);background:var(--ig-popup);border:1px solid var(--ig-border);
+        box-shadow:0 12px 32px rgba(0,0,0,.6);display:none;flex-direction:column;gap:2px;scrollbar-width:thin}
+    #blxstncord-panel .bl-srv-dd.open .bl-srv-menu{display:flex}
+    #blxstncord-panel .bl-srv-opt{display:flex;align-items:center;gap:8px;width:100%;height:26px;padding:0 8px;border-radius:var(--ig-r-s);
+        font:500 11.5px var(--ig-font);color:var(--ig-feature);cursor:pointer;text-align:left;transition:background .12s,color .12s}
+    #blxstncord-panel .bl-srv-opt:hover{background:rgba(255,255,255,.06);color:var(--ig-bright)}
+    #blxstncord-panel .bl-srv-opt.active{background:rgba(var(--ig-accent-rgb),.15);color:var(--ig-accent)}
+    #blxstncord-panel .bl-srv-opt .bl-cat-count{margin-left:auto;flex:none}
+    #blxstncord-panel .bl-srv-opt.active .bl-cat-count{background:rgba(var(--ig-accent-rgb),.12);border-color:transparent;color:var(--ig-accent)}
+    #blxstncord-panel .bl-srv-ico{width:15px;height:15px;border-radius:4px;flex:none;object-fit:cover}
+    #blxstncord-panel .bl-srv-txt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     #blxstncord-panel .bl-where.click{cursor:pointer;transition:border-color .15s,color .15s}
     #blxstncord-panel .bl-where.click:hover{border-color:rgba(var(--ig-accent-rgb),.45);color:var(--ig-bright)}
     #blxstncord-panel .bl-list{margin-top:8px;gap:4px;border:0;background:none;border-radius:0;overflow:visible}
@@ -1337,9 +1345,10 @@
     [data-bc-xmas="on"] #blxstncord-panel .fc-opts{background:rgba(8,12,18,.92);border-color:rgba(155,208,255,.13)}
     [data-bc-xmas="on"] #blxstncord-panel .fc-row{border-bottom-color:rgba(155,208,255,.09)}
     [data-bc-xmas="on"] #blxstncord-panel .fc-input,[data-bc-xmas="on"] #blxstncord-panel .fc-select,[data-bc-xmas="on"] #blxstncord-panel .fc-textarea{background:var(--ig-input)!important;border-color:var(--ig-input-border)!important;color:var(--ig-bright)!important}
-    [data-bc-xmas="on"] #blxstncord-panel .fc-cat:hover,[data-bc-xmas="on"] #blxstncord-panel .bl-cat-pill:hover,[data-bc-xmas="on"] #blxstncord-panel .bl-srv-pill:hover{background:rgba(19,27,39,.75);border-color:rgba(155,208,255,.16)}
-    [data-bc-xmas="on"] #blxstncord-panel .fc-cat.on,[data-bc-xmas="on"] #blxstncord-panel .bl-cat-pill.active,[data-bc-xmas="on"] #blxstncord-panel .bl-srv-pill.active{background:rgba(var(--ig-accent-rgb),.16);color:var(--ig-accent)}
-    [data-bc-xmas="on"] #blxstncord-panel .bl-srv-wrap{background:rgba(10,15,22,.78);border-color:rgba(155,208,255,.11)}
+    [data-bc-xmas="on"] #blxstncord-panel .fc-cat:hover,[data-bc-xmas="on"] #blxstncord-panel .bl-cat-pill:hover{background:rgba(19,27,39,.75);border-color:rgba(155,208,255,.16)}
+    [data-bc-xmas="on"] #blxstncord-panel .fc-cat.on,[data-bc-xmas="on"] #blxstncord-panel .bl-cat-pill.active{background:rgba(var(--ig-accent-rgb),.16);color:var(--ig-accent)}
+    [data-bc-xmas="on"] #blxstncord-panel .bl-srv-menu{background:rgba(12,18,27,.98);border-color:rgba(155,208,255,.16)}
+    [data-bc-xmas="on"] #blxstncord-panel .bl-srv-opt:hover{background:rgba(155,208,255,.08)}
     [data-bc-xmas="on"] #blxstncord-panel .bl-item{background:rgba(13,18,27,.9);border-color:rgba(155,208,255,.1)!important;box-shadow:inset 2px 0 0 var(--ig-danger)}
     [data-bc-xmas="on"] #blxstncord-panel .bl-item:hover{background:rgba(19,27,39,.95)}
     [data-bc-xmas="on"] #blxstncord-panel .bt-item{background:rgba(13,18,27,.9);border-color:rgba(155,208,255,.11)}
@@ -2591,23 +2600,46 @@
             { id: "friends", label: "Friend Activity", icon: ICO.friends, getCount: () => friendsCount }
         ];
 
-        // Server category selector (pills + quick dropdown)
-        const srvWrap = h("div", { class: "bl-srv-wrap" });
-        const srvBar = h("div", { class: "bl-srv-bar" });
-        const srvSelect = h("select", { class: "fc-select bl-srv-select", "aria-label": "Choose server" });
-        const srvPillEls = new Map();
-        const srvCountEls = new Map();
+        // Server filter dropdown menu (compact single control inside category bar)
+        const srvDd = h("div", { class: "bl-srv-dd" });
+        const srvBtnIcoSlot = h("span", { style: "display:inline-flex;align-items:center;flex:none" });
+        const srvBtnTxt = h("span", { class: "bl-srv-txt" }, "All servers");
+        const srvBtnCnt = h("span", { class: "bl-cat-count" }, String(serversCount));
+        const srvChev = svgIcon(ICO.chevron);
+        srvChev.classList.add("bl-srv-chev");
+        const srvBtn = h("button", { type: "button", class: "bl-srv-btn", "aria-haspopup": "listbox", "aria-expanded": "false", title: "Filter by server" },
+            srvBtnIcoSlot, srvBtnTxt, srvBtnCnt, srvChev);
+        const srvMenu = h("div", { class: "bl-srv-menu", role: "listbox", "aria-label": "Choose server" });
         const srvOptEls = new Map();
+        const srvCountEls = new Map();
+
+        const setDdOpen = open => {
+            srvDd.classList.toggle("open", open);
+            srvBtn.setAttribute("aria-expanded", String(open));
+        };
 
         function syncServerControls() {
-            const showBar = serversList.length > 0 && (activeLogsCategory === "servers" || activeLogsCategory === "all");
-            srvWrap.style.display = showBar ? "" : "none";
-            for (const [k, pill] of srvPillEls) {
-                pill.classList.toggle("active", activeLogsCategory === "servers" && activeLogsServer === k);
+            const showDd = serversList.length > 0 && (activeLogsCategory === "servers" || activeLogsCategory === "all");
+            srvDd.style.display = showDd ? "" : "none";
+            if (!showDd) setDdOpen(false);
+            const curSrv = (activeLogsCategory === "servers" && activeLogsServer !== "all") ? serverMap.get(activeLogsServer) : null;
+            srvDd.classList.toggle("filtered", !!curSrv);
+            srvBtnTxt.textContent = curSrv ? curSrv.name : "All servers";
+            srvBtnCnt.textContent = String(curSrv ? curSrv.count : serversCount);
+            srvBtnIcoSlot.replaceChildren();
+            if (curSrv && curSrv.iconUrl) {
+                const img = h("img", { class: "bl-srv-ico", src: curSrv.iconUrl, alt: "" });
+                img.addEventListener("error", () => img.replaceWith(svgIcon(ICO.server)));
+                srvBtnIcoSlot.append(img);
+            } else {
+                srvBtnIcoSlot.append(svgIcon(ICO.server));
             }
-            const allPill = srvPillEls.get("all");
-            if (allPill) allPill.classList.toggle("active", activeLogsCategory === "servers" && activeLogsServer === "all");
-            srvSelect.value = (activeLogsCategory === "servers" && serverMap.has(activeLogsServer)) ? activeLogsServer : "all";
+            for (const [k, opt] of srvOptEls) {
+                const on = k === "all"
+                    ? (activeLogsCategory === "servers" ? activeLogsServer === "all" : activeLogsCategory === "all")
+                    : (activeLogsCategory === "servers" && activeLogsServer === k);
+                opt.classList.toggle("active", on);
+            }
         }
 
         function selectServer(srvKey) {
@@ -2619,6 +2651,7 @@
                 Object.values(pillEls).forEach(p => p.classList.remove("active"));
                 if (pillEls.servers) pillEls.servers.classList.add("active");
             }
+            setDdOpen(false);
             syncServerControls();
             updateClearBtnLabel();
             updateSub();
@@ -2626,21 +2659,15 @@
         }
 
         if (serversList.length > 0) {
-            const headRow = h("div", { class: "bl-srv-head" },
-                h("span", { class: "bl-srv-label" }, "Servers with logs (" + serversList.length + ")"),
-                srvSelect);
             const allSrvCount = h("span", { class: "bl-cat-count" }, String(serversCount));
             srvCountEls.set("all", allSrvCount);
-            const allSrvPill = h("button", { type: "button", class: "bl-srv-pill" },
+            const allOpt = h("button", { type: "button", class: "bl-srv-opt", role: "option" },
+                svgIcon(ICO.server),
                 h("span", { class: "bl-srv-txt" }, "All servers"),
                 allSrvCount);
-            allSrvPill.addEventListener("click", () => selectServer("all"));
-            srvPillEls.set("all", allSrvPill);
-            srvBar.append(allSrvPill);
-
-            const allOpt = h("option", { value: "all" }, "All servers (" + serversCount + ")");
+            allOpt.addEventListener("click", () => selectServer("all"));
             srvOptEls.set("all", allOpt);
-            srvSelect.append(allOpt);
+            srvMenu.append(allOpt);
 
             for (const srv of serversList) {
                 const cSpan = h("span", { class: "bl-cat-count" }, String(srv.count));
@@ -2648,22 +2675,25 @@
                 let ico = null;
                 if (srv.iconUrl) {
                     ico = h("img", { class: "bl-srv-ico", src: srv.iconUrl, alt: "", loading: "lazy" });
-                    ico.addEventListener("error", () => ico.remove());
+                    ico.addEventListener("error", () => ico.replaceWith(svgIcon(ICO.server)));
+                } else {
+                    ico = svgIcon(ICO.server);
                 }
-                const pill = h("button", { type: "button", class: "bl-srv-pill", title: srv.name + " (" + srv.count + ")" },
+                const opt = h("button", { type: "button", class: "bl-srv-opt", role: "option", title: srv.name + " (" + srv.count + ")" },
                     ico,
                     h("span", { class: "bl-srv-txt" }, srv.name),
                     cSpan);
-                pill.addEventListener("click", () => selectServer(srv.key));
-                srvPillEls.set(srv.key, pill);
-                srvBar.append(pill);
-
-                const opt = h("option", { value: srv.key }, srv.name + " (" + srv.count + ")");
+                opt.addEventListener("click", () => selectServer(srv.key));
                 srvOptEls.set(srv.key, opt);
-                srvSelect.append(opt);
+                srvMenu.append(opt);
             }
-            srvSelect.addEventListener("change", () => selectServer(srvSelect.value));
-            srvWrap.append(headRow, srvBar);
+            srvBtn.addEventListener("click", e => { e.stopPropagation(); setDdOpen(!srvDd.classList.contains("open")); });
+            const onDocDown = e => {
+                if (!srvDd.isConnected) { document.removeEventListener("mousedown", onDocDown, true); return; }
+                if (!srvDd.contains(e.target)) setDdOpen(false);
+            };
+            document.addEventListener("mousedown", onDocDown, true);
+            srvDd.append(srvBtn, srvMenu);
         }
 
         function updatePillCounts() {
@@ -2671,11 +2701,10 @@
                 if (countEls[def.id]) countEls[def.id].textContent = String(def.getCount());
             }
             if (srvCountEls.get("all")) srvCountEls.get("all").textContent = String(serversCount);
-            if (srvOptEls.get("all")) srvOptEls.get("all").textContent = "All servers (" + serversCount + ")";
             for (const srv of serversList) {
                 if (srvCountEls.get(srv.key)) srvCountEls.get(srv.key).textContent = String(srv.count);
-                if (srvOptEls.get(srv.key)) srvOptEls.get(srv.key).textContent = srv.name + " (" + srv.count + ")";
             }
+            syncServerControls();
         }
 
         catDefs.forEach(def => {
@@ -2704,6 +2733,7 @@
             pillEls[def.id] = pill;
             catsWrap.append(pill);
         });
+        if (serversList.length > 0) catsWrap.append(srvDd);
         syncServerControls();
 
         // Clear button with dynamic label per active category
@@ -2911,7 +2941,6 @@
             h("div", { class: "fc-wrap" },
                 h("div", { class: "fc-top" }, h("h1", null, "Logs"), sub),
                 catsWrap,
-                serversList.length ? srvWrap : null,
                 h("div", { class: "fc-toolbar" },
                     h("div", { class: "fc-searchwrap" }, svgIcon(ICO.search), search),
                     clearBtn,
@@ -3796,7 +3825,17 @@
     }, true);
     document.addEventListener("keydown", e => {
         if (!panel) return;
-        if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); closePanel(); return; }
+        if (e.key === "Escape") {
+            const openDd = panel.querySelector(".bl-srv-dd.open");
+            if (openDd) {
+                e.stopPropagation(); e.preventDefault();
+                openDd.classList.remove("open");
+                const b = openDd.querySelector(".bl-srv-btn");
+                if (b) b.setAttribute("aria-expanded", "false");
+                return;
+            }
+            e.stopPropagation(); e.preventDefault(); closePanel(); return;
+        }
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f" && panelView === "plugins") {
             const search = panel.querySelector(".fc-search");
             if (search) { e.preventDefault(); e.stopPropagation(); search.focus(); search.select(); }
