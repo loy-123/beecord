@@ -250,6 +250,20 @@ const bcpCheckPending = new Map();
         .bcp-th-lbl{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;color:var(--text-default,#dbdee1)}
         .bcp-th-lbl input[type=color]{width:28px;height:24px;border:none;border-radius:6px;background:transparent;cursor:pointer;padding:0}
         .bcp-deco-empty{padding:18px 10px;text-align:center;font-size:12px;color:var(--text-muted,#949ba4);background:rgba(0,0,0,.18);border-radius:9px}
+        .bcp-hs-box{margin-top:10px;padding:9px 10px;border-radius:10px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08)}
+        .bcp-hs-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px}
+        .bcp-ed-card button.bcp-hs-btn,#blxstncord-panel .bcp-ed-card button.bcp-hs-btn{
+            display:inline-flex;align-items:center;gap:6px;height:31px;padding:0 10px;border-radius:8px;cursor:pointer;
+            font:700 11px var(--font-primary,sans-serif);color:var(--text-default,#dbdee1);
+            background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);transition:all .14s ease}
+        .bcp-ed-card button.bcp-hs-btn:hover,#blxstncord-panel .bcp-ed-card button.bcp-hs-btn:hover{
+            transform:translateY(-1px);background:rgba(255,255,255,.09);border-color:var(--hs,rgba(255,255,255,.3));color:#fff}
+        .bcp-ed-card button.bcp-hs-btn.on,#blxstncord-panel .bcp-ed-card button.bcp-hs-btn.on{
+            background:color-mix(in srgb,var(--hs,#9c84ef) 22%,rgba(255,255,255,.05));
+            border-color:var(--hs,#9c84ef);color:#fff;box-shadow:0 0 10px color-mix(in srgb,var(--hs,#9c84ef) 28%,transparent)}
+        .bcp-ed-card button.bcp-hs-btn:disabled,#blxstncord-panel .bcp-ed-card button.bcp-hs-btn:disabled{opacity:.55;cursor:default;transform:none}
+        .bcp-hs-btn img{width:16px;height:16px;object-fit:contain;flex:none;pointer-events:none}
+        .bcp-hs-sub{font-size:10.5px;color:var(--text-muted,#949ba4);margin-top:5px}
         `);
 
         // ---------- user identity & profile lookup ----------
@@ -620,6 +634,76 @@ const bcpCheckPending = new Map();
                 if (raw) { const t = JSON.parse(raw); if (typeof t === "string" && t.length > 20) { authToken = t; return t; } }
             } catch { }
             return null;
+        };
+
+        const HYPESQUAD_HOUSES = [
+            { id: 1, badgeId: "bravery", name: "Bravery", color: "#9c84ef", colorName: "Purple", flag: 1 << 6 },
+            { id: 2, badgeId: "brilliance", name: "Brilliance", color: "#f47b67", colorName: "Orange", flag: 1 << 7 },
+            { id: 3, badgeId: "balance", name: "Balance", color: "#45ddc0", colorName: "Green", flag: 1 << 8 }
+        ];
+        const HS_ALL_FLAGS = (1 << 6) | (1 << 7) | (1 << 8);
+        const getDiscordRestApi = () => {
+            try {
+                return api.webpack.findByProps(['.set("X-Audit-Log-Reason",'], "patch", "post")
+                    || api.webpack.findBy("rest-api", ['.set("X-Audit-Log-Reason",'], o => o && typeof o.post === "function" && typeof o.patch === "function")
+                    || api.webpack.find(o => o && typeof o.get === "function" && typeof o.post === "function" && typeof o.patch === "function" && typeof o.del === "function");
+            } catch { return null; }
+        };
+        const getCurrentHypeSquad = () => {
+            try {
+                const US = api.stores.get("UserStore") || api.webpack.findByProps(["getCurrentUser"], "getCurrentUser");
+                const u = US && US.getCurrentUser && US.getCurrentUser();
+                const f = ((u && u.publicFlags) || 0) | ((u && u.flags) || 0);
+                const hit = HYPESQUAD_HOUSES.find(x => (f & x.flag) !== 0);
+                return hit ? hit.id : 0;
+            } catch { return 0; }
+        };
+        const setOfficialHypeSquad = async houseId => {
+            const id = Number(houseId) || 0;
+            const house = HYPESQUAD_HOUSES.find(x => x.id === id) || null;
+            const RestAPI = getDiscordRestApi();
+            let ok = false, errMsg = "";
+            if (RestAPI) {
+                try {
+                    const res = house
+                        ? await RestAPI.post({ url: "/hypesquad/online", body: { house_id: house.id } })
+                        : await (RestAPI.del || RestAPI.delete)({ url: "/hypesquad/online" });
+                    if (!res || res.ok !== false) ok = true;
+                    else errMsg = (res.body && res.body.message) || ("HTTP " + res.status);
+                } catch (e) {
+                    errMsg = (e && e.body && e.body.message) || (e && e.message) || ("HTTP " + (e && e.status || "error"));
+                }
+            } else {
+                const tok = getToken();
+                if (!tok) return { ok: false, error: "Could not find Discord REST API or token." };
+                try {
+                    const res = await fetch("https://discord.com/api/v9/hypesquad/online", {
+                        method: house ? "POST" : "DELETE",
+                        headers: Object.assign({ Authorization: tok }, house ? { "Content-Type": "application/json" } : {}),
+                        body: house ? JSON.stringify({ house_id: house.id }) : undefined
+                    });
+                    if (res.ok || res.status === 204) ok = true;
+                    else {
+                        try { const b = await res.json(); errMsg = b && b.message || ("HTTP " + res.status); }
+                        catch { errMsg = "HTTP " + res.status; }
+                    }
+                } catch (e) {
+                    errMsg = (e && e.message) || "Request failed";
+                }
+            }
+            if (ok) {
+                try {
+                    const US = api.stores.get("UserStore") || api.webpack.findByProps(["getCurrentUser"], "getCurrentUser");
+                    const u = US && US.getCurrentUser && US.getCurrentUser();
+                    if (u) {
+                        if (typeof u.publicFlags === "number") u.publicFlags = (u.publicFlags & ~HS_ALL_FLAGS) | (house ? house.flag : 0);
+                        if (typeof u.flags === "number") u.flags = (u.flags & ~HS_ALL_FLAGS) | (house ? house.flag : 0);
+                        if (typeof US.emitChange === "function") US.emitChange();
+                    }
+                } catch { }
+                return { ok: true, houseId: house ? house.id : 0 };
+            }
+            return { ok: false, error: errMsg || "Failed to update HypeSquad House" };
         };
 
         let cachedCatalog = null;
@@ -1536,7 +1620,72 @@ const bcpCheckPending = new Map();
                 framesSec
             );
 
-            const badgePane = h("div", null, sectionsHost);
+            // Official Discord Account HypeSquad House (real /hypesquad/online API)
+            let activeHs = getCurrentHypeSquad();
+            let hsBusy = false;
+            const hsStateLbl = h("span");
+            const hsBtns = [];
+            const hsRow = h("div", { class: "bcp-hs-row" });
+            const renderHs = () => {
+                const cur = HYPESQUAD_HOUSES.find(x => x.id === activeHs);
+                hsStateLbl.textContent = cur ? `${cur.name} (${cur.colorName})` : "None";
+                hsStateLbl.style.color = cur ? cur.color : "";
+                for (const { id, btn } of hsBtns) {
+                    btn.disabled = hsBusy;
+                    btn.classList.toggle("on", id === activeHs);
+                }
+            };
+            const applyHouse = async houseId => {
+                if (hsBusy) return;
+                hsBusy = true;
+                renderHs();
+                const house = HYPESQUAD_HOUSES.find(x => x.id === houseId);
+                setStatus(house ? `Setting Discord HypeSquad to ${house.name} (${house.colorName})...` : "Leaving Discord HypeSquad House...", "");
+                const res = await setOfficialHypeSquad(houseId);
+                hsBusy = false;
+                if (res.ok) {
+                    activeHs = res.houseId;
+                    renderHs();
+                    setStatus(house
+                        ? `Official Discord HypeSquad set to ${house.name} (${house.colorName}, house_id: ${house.id})!`
+                        : "Left Discord HypeSquad House.", "ok");
+                    scan();
+                } else {
+                    renderHs();
+                    setStatus("HypeSquad update failed: " + res.error, "bad");
+                }
+            };
+            for (const hs of HYPESQUAD_HOUSES) {
+                const badgeInfo = BADGE_MAP.get(hs.badgeId);
+                const img = document.createElement("img");
+                img.src = badgeInfo ? badgeInfo.src : "";
+                img.alt = hs.name;
+                img.draggable = false;
+                const btn = h("button", {
+                    type: "button",
+                    class: "bcp-hs-btn",
+                    style: `--hs:${hs.color}`,
+                    title: `Set real Discord HypeSquad badge: house_id=${hs.id} (${hs.name} · ${hs.colorName})`
+                }, img, h("span", null, `${hs.id} · ${hs.name} (${hs.colorName})`));
+                btn.addEventListener("click", () => applyHouse(hs.id));
+                hsBtns.push({ id: hs.id, btn });
+                hsRow.append(btn);
+            }
+            const leaveHsBtn = h("button", { type: "button", class: "bcp-hs-btn", style: "--hs:#f0757c", title: "Remove official HypeSquad House badge" }, "Leave");
+            leaveHsBtn.addEventListener("click", () => applyHouse(0));
+            hsBtns.push({ id: -1, btn: leaveHsBtn });
+            hsRow.append(leaveHsBtn);
+            renderHs();
+
+            const hsBox = h("div", { class: "bcp-hs-box" },
+                h("div", { class: "bcp-ed-sec-h", style: "margin-bottom:0" },
+                    h("span", null, "Official HypeSquad Badge (Account)"),
+                    hsStateLbl),
+                hsRow,
+                h("div", { class: "bcp-hs-sub" }, "Updates your real Discord account badge via /hypesquad/online (visible to everyone).")
+            );
+
+            const badgePane = h("div", null, hsBox, sectionsHost);
 
             let activeTab = "badges";
             const tabBadges = h("button", { type: "button", class: "bcp-ed-tab on" });
